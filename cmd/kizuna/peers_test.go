@@ -488,3 +488,73 @@ func TestLaunchRecordsTheInstanceThatStartedIt(t *testing.T) {
 		t.Fatalf("lead = %q, want work/run-1", got)
 	}
 }
+
+// A hook hands mail over as context nobody sees, so peers says who the last
+// delivery was from and when it was drained, for a pane to show it.
+func TestPeersSayWhichMailWasLastDelivered(t *testing.T) {
+	root := isolatePeers(t)
+	work := Profile{Name: "work", Provider: "codex", Command: "codex"}
+	lockDir := livePeerInstance(t, root, work, "run-1", "/work/ranma")
+	cfg := Config{Profiles: []Profile{work}}
+
+	if peers := collectPeers(cfg); len(peers) != 1 || peers[0].Delivered != nil {
+		t.Fatalf("peers = %+v, want one with nothing delivered yet", peers)
+	}
+	sent := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, m := range []message{
+		{From: "max/run-2", Sent: sent, Text: "first"},
+		{From: "pro2/run-3", Sent: sent.Add(time.Second), Text: "second"},
+	} {
+		if err := deliverMessage(lockDir, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if peers := collectPeers(cfg); peers[0].Unread != 2 || peers[0].Delivered != nil {
+		t.Fatalf("peers = %+v, want two unread and none delivered before a drain", peers)
+	}
+
+	before := time.Now().Add(-time.Second)
+	if drained := drainInbox(lockDir); len(drained) != 2 {
+		t.Fatalf("drained %d, want 2", len(drained))
+	}
+	got := collectPeers(cfg)[0]
+	if got.Unread != 0 || got.Delivered == nil {
+		t.Fatalf("peer = %+v, want nothing unread and a delivery", got)
+	}
+	// Both are stamped by one drain: the later send is the last delivered,
+	// and its time is the drain's, not the send's.
+	if got.Delivered.From != "pro2/run-3" || !got.Delivered.Sent.Equal(sent.Add(time.Second)) {
+		t.Fatalf("delivered = %+v, want pro2/run-3's message", got.Delivered)
+	}
+	if got.Delivered.At.Before(before) {
+		t.Fatalf("delivered at %v, want the drain's time (after %v)", got.Delivered.At, before)
+	}
+
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"delivered":{"from":"pro2/run-3"`) {
+		t.Fatalf("json = %s, want the delivered object", encoded)
+	}
+}
+
+func TestLastDeliveredIgnoresWhatIsNotAMessage(t *testing.T) {
+	lockDir := t.TempDir()
+	readDir := filepath.Join(inboxPath(lockDir), readDirectory)
+	if err := os.MkdirAll(filepath.Join(readDir, "sub.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(readDir, "notes.txt"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastDelivered(lockDir); got != nil {
+		t.Fatalf("lastDelivered = %+v, want nil with no message read", got)
+	}
+	if err := os.WriteFile(filepath.Join(readDir, "broken.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastDelivered(lockDir); got != nil {
+		t.Fatalf("lastDelivered = %+v, want nil for a message that does not parse", got)
+	}
+}

@@ -40,7 +40,7 @@ path inside it, or the folder they were launched in. `kizuna peers --json` print
 | ID | `<profile>/<run-dir>` for a concurrent instance, the profile name for one holding its profile's exclusive lock (a provider that cannot run twice) |
 | ROLE | Who launched whom ([below](#leads-and-workers)): `lead of N`, `worker of <id>`, `worker of <id> (ended)` once its lead has exited |
 | WHERE | `git rev-parse` in the folder the agent is working in ([below](#where-an-agent-works)), which is not always the one it was launched in. The git common dir names the repository, so a worktree and its main checkout match as one repo, and the column says which one this is. `, inferred` marks a checkout read off the agent's tool calls. A folder outside any repository shows the folder |
-| STATE | `busy` or `idle` from `claude agents --json`. Other providers do not say, and show `—` |
+| STATE | `busy`, `idle` or `waiting` (on the user: a permission prompt or a question) from `claude agents --json`. Other providers do not say, and show `—` |
 | PANE | The ranma pane the launch ran in, recorded in `instance.json` (`ranma_pane`, `ranma_socket`). Instances started before this was recorded are read from the launcher's `/proc/<pid>/environ`. `tmux` for a launch inside the tmux status bar |
 | MAIL | How a message reaches it (below), and how many are unread. `mod` is a Claude session whose [kizuna-inbox mod](inbox-mod.md) has polled in the last 15 seconds |
 | TITLE | The conversation's title, as in the `h` picker ([sessions.md](sessions.md#hijacking-a-running-instance)) |
@@ -172,7 +172,14 @@ current work, and ask the user before anything destructive. It also gets the
 ## `kizuna inbox`
 
 `kizuna inbox` prints this instance's unread messages and moves them to
-`inbox/read/`. `kizuna inbox --mod [--drain]` is the kizuna-inbox mod's poll,
+`inbox/read/`, stamping each with the time it was moved (its modification
+time). `kizuna peers --json` reports the newest of those as `delivered`:
+`{"from", "sent", "at"}`, who sent the last message the instance was handed,
+when it was sent and when it was drained. A hook hands mail over as context
+the user never sees, so this is what lets a pane show that mail arrived
+(kizuna.ranma's notice). Every drain stamps it: a hook, the mod's `--drain`,
+`read_inbox` and `kizuna inbox` alike. A message drained before this stamp
+existed carries its write time, the send time, instead. `kizuna inbox --mod [--drain]` is the kizuna-inbox mod's poll,
 answered in JSON ([inbox-mod.md](inbox-mod.md)). `--peek` leaves them unread, and `kizuna inbox <id>` reads someone
 else's. `kizuna inbox --hook` is what the Claude Code hooks run. It reads the hook
 event from stdin and answers `PostToolUse` and `UserPromptSubmit` with

@@ -100,13 +100,67 @@ func drainInbox(lockDir string) []message {
 		return nil
 	}
 	drained := messages[:0]
+	now := time.Now()
 	for _, m := range messages {
 		// Rename is the claim: two hooks draining at once cannot both win.
-		if os.Rename(m.path, filepath.Join(readDir, filepath.Base(m.path))) == nil {
+		read := filepath.Join(readDir, filepath.Base(m.path))
+		if os.Rename(m.path, read) == nil {
+			// A read message's modification time is when it was handed
+			// over, not when it was written: that is what lastDelivered
+			// reports, so a pane can show that mail reached its agent
+			// through a hook it never sees.
+			_ = os.Chtimes(read, now, now)
 			drained = append(drained, m)
 		}
 	}
 	return drained
+}
+
+// delivery is the last message an instance was handed: who sent it, when,
+// and when it was read out of the inbox.
+type delivery struct {
+	From string    `json:"from"`
+	Sent time.Time `json:"sent"`
+	At   time.Time `json:"at"`
+}
+
+// lastDelivered is the most recently drained message in an instance's
+// read/, or nil when it has read none. Messages drained before drainInbox
+// stamped the time carry their write time instead, which is the send time.
+func lastDelivered(lockDir string) *delivery {
+	readDir := filepath.Join(inboxPath(lockDir), readDirectory)
+	entries, err := os.ReadDir(readDir)
+	if err != nil {
+		return nil
+	}
+	var newest string
+	var at time.Time
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		// Ties go to the later name, which is the later send: one drain
+		// stamps every message it hands over with the same time.
+		if info.ModTime().After(at) || (info.ModTime().Equal(at) && entry.Name() > newest) {
+			newest, at = entry.Name(), info.ModTime()
+		}
+	}
+	if newest == "" {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(readDir, newest))
+	if err != nil {
+		return nil
+	}
+	var m message
+	if json.Unmarshal(data, &m) != nil {
+		return nil
+	}
+	return &delivery{From: m.From, Sent: m.Sent, At: at}
 }
 
 // renderMessages is what the receiving agent reads. It says plainly that the
