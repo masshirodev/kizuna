@@ -46,6 +46,12 @@ README's table lists them); this file holds what cuts across them.
   decides, and the row says it was inferred. The launch folder is kept as
   `launch_folder` for restore and hijack (`doc/agent-messaging.md`, "Where an
   agent works").
+- **A drained message's modification time is when it was handed over**,
+  and `kizuna peers --json` reports the newest as `delivered` (who, sent,
+  drained at). The time lives on the file rather than in a log beside it, so
+  the drain stays one rename and a stamp, read/ stays the only record, and an
+  instance's history goes with its directory (`doc/agent-messaging.md`,
+  "`kizuna inbox`").
 - **A fresh OpenCode instance gets the profile's credentials through
   opencode's own `auth export | auth import`**, piped from one process to
   the other so kizuna never holds a secret, and the seed receipt records

@@ -70,6 +70,10 @@ type peer struct {
 	// human).
 	Delivery string `json:"delivery,omitempty"`
 	Unread   int    `json:"unread,omitempty"`
+	// Delivered is the last message the instance was handed (inbox.go,
+	// lastDelivered): a hook gives it to the agent as context nobody sees,
+	// so this is how a pane can say that mail arrived.
+	Delivered *delivery `json:"delivered,omitempty"`
 	// Self marks the instance asking.
 	Self bool `json:"self,omitempty"`
 	// Role is "lead" for an instance whose agent launched others still
@@ -103,21 +107,22 @@ func collectPeers(cfg Config) []peer {
 		delivery := messagingDelivery(profile)
 		for _, instance := range describeInstances(profile, instances) {
 			p := peer{
-				ID:       instanceID(profile, instance.lockDir),
-				Profile:  profile.Name,
-				Provider: profile.Provider,
-				PID:      instance.pid,
-				Folder:   instance.folder,
-				State:    instance.session.status,
-				Session:  instance.session.id,
-				Title:    instance.session.title,
-				Name:     instance.session.name,
-				Started:  instance.started,
-				Headless: instance.headless,
-				Delivery: delivery,
-				Unread:   len(inboxMessages(instance.lockDir)),
-				Self:     self != "" && filepath.Clean(self) == filepath.Clean(instance.lockDir),
-				lockDir:  instance.lockDir,
+				ID:        instanceID(profile, instance.lockDir),
+				Profile:   profile.Name,
+				Provider:  profile.Provider,
+				PID:       instance.pid,
+				Folder:    instance.folder,
+				State:     instance.session.status,
+				Session:   instance.session.id,
+				Title:     instance.session.title,
+				Name:      instance.session.name,
+				Started:   instance.started,
+				Headless:  instance.headless,
+				Delivery:  delivery,
+				Unread:    len(inboxMessages(instance.lockDir)),
+				Delivered: lastDelivered(instance.lockDir),
+				Self:      self != "" && filepath.Clean(self) == filepath.Clean(instance.lockDir),
+				lockDir:   instance.lockDir,
 			}
 			if delivery == "hooks" && modAlive(instance.lockDir, time.Now()) {
 				p.Delivery = "mod"
