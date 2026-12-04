@@ -89,4 +89,6 @@ README's table lists them); this file holds what cuts across them.
   acquire: a slot held across tool calls outlives the agent's attention. And
   `queue push` queues fetch, rebase and push together, keyed on the remote,
   because a lock around `git push` alone still wastes the waiter's gates on a
-  push that is rejected.
+  push that is rejected. A queued command is told which queues it holds
+  (`KIZUNA_QUEUES`), and a nested run of one of them runs at once, so a script
+  can queue itself without deadlocking a caller that already queued it.

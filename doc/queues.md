@@ -40,6 +40,15 @@ push:github.com.o.r@main (1st)`), and the MCP server has `list_queues`.
 
 Names are lowercase letters, digits and `. _ : @ -`, up to 80 characters.
 
+### A script can queue itself
+
+Every command run in a slot gets `KIZUNA_QUEUES`, the comma-separated names of
+the queues it holds. A `kizuna queue run` of one of those names inside it runs
+at once instead of waiting: it would otherwise wait for ever on the slot its own
+parent holds. So a script may wrap its heavy step in `kizuna queue run heavy --
+…` unconditionally, and an agent that already queued the whole script for
+`heavy` does not deadlock it.
+
 ### Suggested names
 
 | Queue | Slots | Around |

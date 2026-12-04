@@ -454,3 +454,43 @@ func TestQueuePushAbortsAConflictingRebaseAndPushesNothing(t *testing.T) {
 		t.Fatal("a rebase is still in progress")
 	}
 }
+
+func TestQueueRunInsideASlotOfTheSameQueueRunsAtOnce(t *testing.T) {
+	isolatePeers(t)
+	// The outer holder takes the only slot; the inner run is what a script
+	// that queues itself does when it is already run under the queue.
+	mustJoin(t, "heavy", 1, "outer")
+	t.Setenv(queuesHeldEnv, "push:x@main, heavy")
+	out := filepath.Join(t.TempDir(), "inner")
+	done := make(chan error, 1)
+	go func() {
+		done <- queueCommand([]string{"run", "heavy", "--", "sh", "-c", `printf %s "$KIZUNA_QUEUES" > ` + out}, &bytes.Buffer{}, &bytes.Buffer{})
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a run of a queue this process already holds waited on its own parent's slot")
+	}
+	if data, _ := os.ReadFile(out); string(data) != "push:x@main,heavy" {
+		t.Fatalf("the command saw KIZUNA_QUEUES=%q, want the held list unchanged and without duplicates", data)
+	}
+}
+
+func TestQueueRunTellsItsCommandWhichQueuesItHolds(t *testing.T) {
+	isolatePeers(t)
+	t.Setenv(queuesHeldEnv, "")
+	out := filepath.Join(t.TempDir(), "env")
+	if err := queueCommand([]string{"run", "heavy", "--", "sh", "-c", `printf %s "$KIZUNA_QUEUES" > ` + out}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(out); string(data) != "heavy" {
+		t.Fatalf("KIZUNA_QUEUES = %q, want heavy", data)
+	}
+	t.Setenv(queuesHeldEnv, "heavy")
+	if holdsQueue("push:x@main") || !holdsQueue("heavy") {
+		t.Fatal("holdsQueue must match whole names only")
+	}
+}
