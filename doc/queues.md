@@ -40,6 +40,24 @@ push:github.com.o.r@main (1st)`), and the MCP server has `list_queues`.
 
 Names are lowercase letters, digits and `. _ : @ -`, up to 80 characters.
 
+### Run it in the background
+
+A queued command can wait a long time, as long as every push or check ahead
+of it, and an agent's tool call usually has a timeout (Claude Code's Bash
+stops a foreground command after at most ten minutes). A tool that kills
+`kizuna queue run` mid-wait takes the caller out of the line, and the work
+never runs. So an agent runs queue commands in the background, with the output
+sent to a file: Claude Code wakes the agent when the command ends, which is the
+moment that matters.
+
+There is nothing to nudge when the turn arrives. The command starts the work
+the moment it reaches the front, and the slot passes on when the work ends; no
+slot is ever held waiting for an agent to act, which is why there is no MCP
+acquire. A provider that does not wake an agent when a background command
+ends (Codex and OpenCode, today) would want a `--notify` that leaves a message
+in the agent's inbox on completion; it is not built until such an agent uses
+the queue.
+
 ### A script can queue itself
 
 Every command run in a slot gets `KIZUNA_QUEUES`, the comma-separated names of

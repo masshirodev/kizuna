@@ -123,7 +123,7 @@ var messagingTools = []map[string]any{
 	},
 	{
 		"name":        "list_queues",
-		"description": "List kizuna's queues that somebody is in: each queue's slots and, in arrival order, who holds a slot and who waits (pid, folder, command, since). To wait in one, run `kizuna queue run <name> -- <command>` or `kizuna queue push <remote> <branch>` in a shell: a slot is held by a running command, never across tool calls.",
+		"description": "List kizuna's queues that somebody is in: each queue's slots and, in arrival order, who holds a slot and who waits (pid, folder, command, since). To wait in one, run `kizuna queue run <name> -- <command>` or `kizuna queue push <remote> <branch>` in a shell: a slot is held by a running command, never across tool calls. Run those in the background: a foreground tool call can time out mid-wait and drop out of the line.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{
