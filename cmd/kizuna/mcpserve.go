@@ -122,6 +122,11 @@ var messagingTools = []map[string]any{
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{
+		"name":        "list_queues",
+		"description": "List kizuna's queues that somebody is in: each queue's slots and, in arrival order, who holds a slot and who waits (pid, folder, command, since). To wait in one, run `kizuna queue run <name> -- <command>` or `kizuna queue push <remote> <branch>` in a shell: a slot is held by a running command, never across tool calls.",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+	},
+	{
 		"name":        "read_inbox",
 		"description": "Read the messages other agents have left for you, and mark them read.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
@@ -249,6 +254,10 @@ func callMessagingTool(cfg Config, name string, arguments map[string]string) (st
 	case "watchdog_list":
 		var b strings.Builder
 		err := watchdogList(&b, true, time.Now())
+		return strings.TrimSpace(b.String()), err
+	case "list_queues":
+		var b strings.Builder
+		err := queueList("", true, &b)
 		return strings.TrimSpace(b.String()), err
 	case "read_inbox":
 		lockDir := selfInstanceDir(cfg)

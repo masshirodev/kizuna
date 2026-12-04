@@ -272,6 +272,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return inboxCommand(cfg, args[1:], os.Stdin, stdout)
 	case "watchdog":
 		return watchdogCommand(cfg, args[1:], stdout)
+	case "queue":
+		return queueCommand(args[1:], stdout, stderr)
 	case "usage":
 		return usageCommand(cfg, args[1:], time.Now(), stdout)
 	case "path":
@@ -1223,6 +1225,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  kizuna send [--type|--no-type] <id> [text]  leave a running agent a message (text from stdin if left out)")
 	fmt.Fprintln(w, "  kizuna inbox [--peek] [id]                  read this agent's messages")
 	fmt.Fprintln(w, "  kizuna watchdog <id|self> --idle 30m [text] nudge an agent left idle past a deadline (--off, --list, --install)")
+	fmt.Fprintln(w, "  kizuna queue run <name> [--slots N] -- <cmd> wait for a slot in a named queue, then run (ls lists them)")
+	fmt.Fprintln(w, "  kizuna queue push <remote> <branch>         push through that branch's queue: fetch, rebase, push")
 	fmt.Fprintln(w, "  kizuna mcp serve                            the same, and search, as an MCP server")
 	fmt.Fprintln(w, "  kizuna integrate openusage <profile>")
 	fmt.Fprintln(w, "  kizuna integrate statusline <profile>       show the profile inside the CLI")

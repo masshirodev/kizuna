@@ -81,3 +81,12 @@ README's table lists them); this file holds what cuts across them.
   (Kantoku's per-profile quota reserve) read, with its own exit codes, and any
   command given `--json` keeps stdout for the JSON alone: stray-instance notes
   go to stderr (`doc/usage.md`).
+- **Queues are flocks on ticket files, and a slot belongs to the command that
+  holds it** (`doc/queues.md`, c203). The kernel releases a flock when its
+  holder dies, so a dead waiter or holder needs no lease and no pid check; the
+  ticket's descriptor is inherited by the queued command, so killing `kizuna`
+  never frees a slot the command still uses. There is deliberately no MCP
+  acquire: a slot held across tool calls outlives the agent's attention. And
+  `queue push` queues fetch, rebase and push together, keyed on the remote,
+  because a lock around `git push` alone still wastes the waiter's gates on a
+  push that is rejected.

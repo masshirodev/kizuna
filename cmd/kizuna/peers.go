@@ -50,6 +50,10 @@ type peer struct {
 	Branch   string `json:"branch,omitempty"`
 	// State is "busy" or "idle" where the provider says so, empty otherwise.
 	State string `json:"state,omitempty"`
+	// Queue is the kizuna queue the instance is waiting in or holding a slot
+	// of, through a `kizuna queue` command it started: "waiting push:x@main
+	// (1st)" or "running heavy" (queue.go). Empty when it is in none.
+	Queue string `json:"queue,omitempty"`
 	// Headless is a run nobody types into (`claude -p`, `codex exec`,
 	// `opencode run`): it has no prompt to nudge, and ends by itself.
 	Headless bool   `json:"headless,omitempty"`
@@ -158,6 +162,9 @@ func collectPeers(cfg Config) []peer {
 		}
 	}
 	linkLeads(peers)
+	if standings, err := allQueueStandings(); err == nil {
+		annotatePeerQueues(peers, standings, parentPID)
+	}
 	sort.SliceStable(peers, func(i, j int) bool {
 		if peers[i].Repo != peers[j].Repo {
 			return peers[i].Repo < peers[j].Repo
@@ -314,6 +321,9 @@ func peersCommand(cfg Config, args []string, stdout io.Writer) error {
 		state := dash(p.State)
 		if p.Headless {
 			state = "headless"
+		}
+		if p.Queue != "" {
+			state += ", " + p.Queue
 		}
 		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			id, dash(p.roleLabel()), p.Provider, p.where(), dash(p.Branch), state, dash(p.paneLabel()), p.mailLabel(), p.Title)
