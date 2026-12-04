@@ -85,6 +85,11 @@ profile's stored defaults. See [doc/running.md](doc/running.md#run).
   "…"` types a nudge at an agent that sits idle past its deadline, so a hung
   background job cannot leave it waiting all night. See
   [doc/watchdog.md](doc/watchdog.md).
+- **Queues.** `kizuna queue run heavy --slots 2 -- yarn run check` waits for a
+  slot before it runs, and `kizuna queue push origin main` pushes through the
+  branch's queue: fetch, rebase onto what landed, push. Two agents never push
+  one branch at once, and three never run a heavy job together. See
+  [doc/queues.md](doc/queues.md).
 - **Back after a power cut.** `kizuna resume-all` reopens every session a
   blackout killed, each in a ranma pane in its old workspace. See
   [doc/restore.md](doc/restore.md).
@@ -122,6 +127,7 @@ on right now.
 | How an idle Claude agent gets a message with nothing typed: the kizuna-inbox mod | [doc/inbox-mod.md](doc/inbox-mod.md) |
 | Nudging an agent left idle past a deadline: `kizuna watchdog` | [doc/watchdog.md](doc/watchdog.md) |
 | Reopening every session a power cut killed: `kizuna resume-all` | [doc/restore.md](doc/restore.md) |
+| Waiting in a named line for a push or a heavy job: `kizuna queue` | [doc/queues.md](doc/queues.md) |
 | Coming from ai-session: what the rename moved, and what it kept | [doc/rename.md](doc/rename.md) |
 | Cutting a release, and the AUR packages | [doc/RELEASING.md](doc/RELEASING.md) |
 | The decisions that cut across features | [doc/DESIGN.md](doc/DESIGN.md) |
