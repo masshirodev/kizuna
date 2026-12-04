@@ -46,6 +46,9 @@ const (
 	queueNextFile     = "next"
 	queueSlotsFile    = "slots"
 	queuePoll         = 250 * time.Millisecond
+	// queuesHeldEnv names the queues a process already holds a slot of,
+	// comma-separated, as kizuna passes it to every command it runs in a slot.
+	queuesHeldEnv = "KIZUNA_QUEUES"
 )
 
 var queueNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:@-]{0,79}$`)
@@ -408,7 +411,7 @@ func queueRunCommand(args []string, stderr io.Writer) error {
 		return err
 	}
 	return runQueued(own[0], slots, timeout, stderr, func(member *queueMember, signals *signalForwarder) error {
-		return runQueuedCommand(member, signals, command)
+		return runQueuedCommand(own[0], member, signals, command)
 	})
 }
 
@@ -421,6 +424,17 @@ func queueRunCommand(args []string, stderr io.Writer) error {
 // once it is this caller's turn are signals forwarded to the work, so the work
 // is stopped by them and the slot freed after it, not under it.
 func runQueued(name string, slots int, timeout time.Duration, notes io.Writer, body func(*queueMember, *signalForwarder) error) error {
+	if holdsQueue(name) {
+		// Already inside a slot of this queue (a script that queues itself,
+		// run by somebody who queued it): waiting again would wait on the
+		// parent's own slot for ever. The parent's slot covers this.
+		if err := validQueueName(name); err != nil {
+			return err
+		}
+		signals := forwardSignals()
+		defer signals.stop()
+		return body(nil, signals)
+	}
 	folder, _ := os.Getwd()
 	member, err := joinQueue(name, slots, queueTicket{
 		PID:     os.Getpid(),
@@ -443,10 +457,13 @@ func runQueued(name string, slots int, timeout time.Duration, notes io.Writer, b
 // runQueuedCommand runs one command holding the slot, with the ticket's file
 // passed down so the slot stays held for as long as the command lives, and
 // returns its exit status as kizuna's own.
-func runQueuedCommand(member *queueMember, signals *signalForwarder, command []string) error {
+func runQueuedCommand(name string, member *queueMember, signals *signalForwarder, command []string) error {
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmd.ExtraFiles = []*os.File{member.ticket}
+	cmd.Env = slotEnv(name)
+	if member != nil {
+		cmd.ExtraFiles = []*os.File{member.ticket}
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -684,7 +701,7 @@ func queuePushCommand(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		if err := exec.Command("git", "merge-base", "--is-ancestor", landed, "HEAD").Run(); err != nil {
-			fmt.Fprintf(stderr, "queue %s: %s moved since this branch's base; rebasing onto %s\n", member.name, branch, shortSHA(landed))
+			fmt.Fprintf(stderr, "queue %s: %s moved since this branch's base; rebasing onto %s\n", queueName, branch, shortSHA(landed))
 			if err := gitCommand(nil, "rebase", landed).Run(); err != nil {
 				conflicted, _ := queueGit(nil, "diff", "--name-only", "--diff-filter=U")
 				_ = exec.Command("git", "rebase", "--abort").Run()
@@ -697,7 +714,10 @@ func queuePushCommand(args []string, stdout, stderr io.Writer) error {
 		}
 		push := gitCommand(configs, "push", remote, "HEAD:"+branch)
 		push.Stdout = stdout
-		push.ExtraFiles = []*os.File{member.ticket}
+		push.Env = slotEnv(queueName)
+		if member != nil {
+			push.ExtraFiles = []*os.File{member.ticket}
+		}
 		if err := push.Start(); err != nil {
 			return err
 		}
@@ -773,4 +793,41 @@ func annotatePeerQueues(peers []peer, standings []queueStanding, parent func(int
 			}
 		}
 	}
+}
+
+// heldQueues is what this process's environment says it already holds.
+func heldQueues() []string {
+	var held []string
+	for _, name := range strings.Split(os.Getenv(queuesHeldEnv), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			held = append(held, name)
+		}
+	}
+	return held
+}
+
+func holdsQueue(name string) bool {
+	for _, held := range heldQueues() {
+		if held == name {
+			return true
+		}
+	}
+	return false
+}
+
+// slotEnv is the environment a command run in a slot of name gets: its own,
+// plus name added to KIZUNA_QUEUES, so a `kizuna queue run` of the same queue
+// inside it runs at once instead of waiting on the slot its parent holds.
+func slotEnv(name string) []string {
+	held := heldQueues()
+	if !holdsQueue(name) {
+		held = append(held, name)
+	}
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, queuesHeldEnv+"=") {
+			env = append(env, entry)
+		}
+	}
+	return append(env, queuesHeldEnv+"="+strings.Join(held, ","))
 }
