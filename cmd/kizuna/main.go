@@ -1227,6 +1227,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  kizuna watchdog <id|self> --idle 30m [text] nudge an agent left idle past a deadline (--off, --list, --install)")
 	fmt.Fprintln(w, "  kizuna queue run <name> [--slots N] -- <cmd> wait for a slot in a named queue, then run (ls lists them)")
 	fmt.Fprintln(w, "  kizuna queue push <remote> <branch>         push through that branch's queue: fetch, rebase, push")
+	fmt.Fprintln(w, "  kizuna queue name <remote> <branch>         print the name of that branch's queue")
 	fmt.Fprintln(w, "  kizuna mcp serve                            the same, and search, as an MCP server")
 	fmt.Fprintln(w, "  kizuna integrate openusage <profile>")
 	fmt.Fprintln(w, "  kizuna integrate statusline <profile>       show the profile inside the CLI")

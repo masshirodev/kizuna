@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,6 +184,33 @@ func TestPushQueueNameIsTheSameForEverySpellingOfOneRemote(t *testing.T) {
 	}
 	if got := pushQueueName("https://github.com/o/r.git", strings.Repeat("b", 100)); len(got) > 80 || validQueueName(got) != nil {
 		t.Fatalf("a long branch must still give a valid name: %q", got)
+	}
+}
+
+func TestQueueNamePrintsTheQueueAPushWouldWaitIn(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", dir},
+		{"-C", dir, "remote", "add", "origin", "git@github.com:masshirodev/kumiko.git"},
+	} {
+		if output, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+	}
+	t.Chdir(dir)
+	for _, remote := range []string{"origin", "https://github.com/masshirodev/kumiko.git"} {
+		var stdout bytes.Buffer
+		if err := queueCommand([]string{"name", remote, "main"}, &stdout, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if got := stdout.String(); got != "push:github.com.masshirodev.kumiko@main\n" {
+			t.Fatalf("%s -> %q", remote, got)
+		}
+	}
+	for _, args := range [][]string{{"name"}, {"name", "origin"}, {"name", "-x", "main"}, {"name", "origin", "main", "more"}, {"name", "nowhere", "main"}} {
+		if err := queueCommand(args, io.Discard, io.Discard); err == nil {
+			t.Fatalf("%v should be refused", args)
+		}
 	}
 }
 

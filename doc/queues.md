@@ -15,6 +15,7 @@ started it, both seen on one day (c203, 2026-12-04):
 ```sh
 kizuna queue run <name> [--slots N] [--timeout D] -- <command> [args...]
 kizuna queue push [--queue NAME] [--timeout D] [-c key=value]... <remote> <branch>
+kizuna queue name <remote> <branch>
 kizuna queue ls [<name>] [--json]
 ```
 
@@ -33,6 +34,14 @@ asked of a queue in use it is reported and not applied, so the line never
 disagrees with itself. A queue nobody has sized has one slot. `--timeout`
 gives up after the duration, naming who holds the slots; without it the wait
 lasts as long as it must.
+
+`queue name` prints the queue `queue push` would wait in for that remote and
+branch, for a program that has its own way of taking in what landed and only
+needs the same line (Kantoku, which merges where `queue push` rebases):
+
+```sh
+kizuna queue run "$(kizuna queue name origin main)" -- ./my-push
+```
 
 `queue ls` lists every queue somebody is in, who runs and who waits, in order.
 `kizuna peers` shows the same per agent in its STATE column (`busy, waiting

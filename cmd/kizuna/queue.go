@@ -38,6 +38,7 @@ import (
 const queueUsage = `usage:
   kizuna queue run <name> [--slots N] [--timeout D] -- <command> [args...]
   kizuna queue push [--queue NAME] [--timeout D] [-c key=value]... <remote> <branch>
+  kizuna queue name <remote> <branch>
   kizuna queue ls [<name>] [--json]`
 
 const (
@@ -348,6 +349,16 @@ func queueCommand(args []string, stdout, stderr io.Writer) error {
 		return queueRunCommand(args[1:], stderr)
 	case "push":
 		return queuePushCommand(args[1:], stdout, stderr)
+	case "name":
+		if len(args) != 3 || strings.HasPrefix(args[1], "-") || strings.HasPrefix(args[2], "-") {
+			return errors.New(queueUsage)
+		}
+		name, err := pushQueueFor(nil, args[1], args[2])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, name)
+		return nil
 	case "ls", "list":
 		rest, asJSON := takeFlag(args[1:], "--json")
 		if len(rest) > 1 {
@@ -590,6 +601,20 @@ func pushQueueName(remoteURL, branch string) string {
 	return name
 }
 
+// pushQueueFor is pushQueueName for a remote as it is given on a command line:
+// one given by name is resolved to its push URL; one given as a URL is that
+// URL.
+func pushQueueFor(configs []string, remote, branch string) (string, error) {
+	if !strings.Contains(remote, "/") && !strings.Contains(remote, ":") {
+		url, err := queueGit(configs, "remote", "get-url", "--push", remote)
+		if err != nil {
+			return "", err
+		}
+		remote = url
+	}
+	return pushQueueName(remote, branch), nil
+}
+
 // remoteKey reduces a remote URL to host/owner/repo, the part every spelling
 // of one remote shares.
 func remoteKey(remoteURL string) string {
@@ -672,17 +697,9 @@ func queuePushCommand(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if !hasQueue {
-		// A remote given by name is resolved to its push URL; one given as a URL
-		// is that URL.
-		remoteURL := remote
-		if !strings.Contains(remote, "/") && !strings.Contains(remote, ":") {
-			url, err := queueGit(configs, "remote", "get-url", "--push", remote)
-			if err != nil {
-				return err
-			}
-			remoteURL = url
+		if queueName, err = pushQueueFor(configs, remote, branch); err != nil {
+			return err
 		}
-		queueName = pushQueueName(remoteURL, branch)
 	}
 	// Checked before queueing: a rebase cannot start over uncommitted changes,
 	// and finding that out after a long wait would waste the wait.
