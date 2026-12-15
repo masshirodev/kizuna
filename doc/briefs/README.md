@@ -20,3 +20,4 @@ asked for is written down before it is built, so the shape is agreed first.
 | [OPENCODE-HANDOFF.md](done/OPENCODE-HANDOFF.md) | capability     |
 | [INTEGRATIONS.md](done/INTEGRATIONS.md)         | design handoff |
 | [EXPANDED-ROW.md](done/EXPANDED-ROW.md)         | design handoff |
+| [PRESETS-EDITOR.md](PRESETS-EDITOR.md)          | design handoff |

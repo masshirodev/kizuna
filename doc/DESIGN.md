@@ -92,3 +92,15 @@ README's table lists them); this file holds what cuts across them.
   push that is rejected. A queued command is told which queues it holds
   (`KIZUNA_QUEUES`), and a nested run of one of them runs at once, so a script
   can queue itself without deadlocking a caller that already queued it.
+- **A preset is a named launch variant, offered by a provider or a profile,
+  and it never writes the profile's defaults** (`doc/presets.md`, c204). A
+  quick question on a cheaper model is a one-launch choice, so it lives on the
+  board (← → on the row, Enter) and is dropped after the launch or when the
+  cursor leaves. Presets are per provider because a model name means the same
+  on every account of a provider, and per profile because one account can
+  differ (a plan without a model): a profile's preset replaces the provider's
+  of the same name in place, or hides it. A preset is not the `p` prompt's
+  shared pins: those cross providers, so cycling them would offer a Codex flag
+  on a Claude row. A preset cannot store one of kizuna's own variables, as a
+  default cannot. Editing them in the TUI waits on its design brief
+  (`doc/briefs/PRESETS-EDITOR.md`); until then the CLI edits them.

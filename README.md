@@ -110,6 +110,7 @@ on right now.
 | The TUI: panels, keys, saved arguments | [doc/tui.md](doc/tui.md) |
 | The expanded account: the glance and the sheet (`tab`) | [doc/board-expansion.md](doc/board-expansion.md) |
 | Environment variables on a launch: defaults, `p`, who wins | [doc/launch-env.md](doc/launch-env.md) |
+| Presets: named one-launch variants, per provider and per profile | [doc/presets.md](doc/presets.md) |
 | The launch folder tree (`c`) | [doc/launch-folder-tree.md](doc/launch-folder-tree.md) |
 | Resuming, hijacking, and handing off sessions | [doc/sessions.md](doc/sessions.md) |
 | Copying MCP servers and skills | [doc/mcp-and-skills.md](doc/mcp-and-skills.md) |

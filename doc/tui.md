@@ -182,6 +182,8 @@ Use the arrow keys or `j`/`k` to select a profile. On the key bar:
   quota — see [Handing a session to another account](sessions.md#handing-a-session-to-another-account).
 - `p` runs it with extra arguments typed at the prompt, or with a recent or
   pinned set picked from under it.
+- ← → cycle the row through its presets (`ultra` → `ultra [haiku]` → …), and
+  Enter then launches that variant once. See [presets.md](presets.md).
 - `/` filters the board by name or provider. Enter keeps the filter and hands
   the keys back, so a search is a way to reach one account among many rather
   than a mode to dismiss before acting; Escape clears it.
@@ -382,6 +384,9 @@ updates which account it names.
 - `ctrl-p` pins the highlighted row, or unpins it if it is already pinned. With
   no row highlighted it pins whatever is typed in the field, without running
   it; such a set reads `never run` until it has been.
+
+A preset is the named, per-account form of a pin: one picked with ← → on
+the board opens here already typed ([presets.md](presets.md)).
 
 A pin stays until it is unpinned, and running it updates it in place rather
 than listing it again under `RECENT`, so it does not use up one of the five.

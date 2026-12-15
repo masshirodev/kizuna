@@ -80,12 +80,18 @@ type Profile struct {
 	// in a ranma pane, so programs that open tmux panes open ranma ones; see
 	// ranma.go.
 	TmuxShim bool `json:"tmux_shim,omitempty"`
+	// Presets are this profile's named launch variants, beside its provider's;
+	// see presets.go.
+	Presets []Preset `json:"presets,omitempty"`
 }
 
 type Config struct {
 	Profiles []Profile `json:"profiles"`
 	Apps     []App     `json:"apps"`
 	Settings Settings  `json:"settings"`
+	// ProviderPresets are the launch variants every profile of a provider
+	// offers, keyed by provider; see presets.go.
+	ProviderPresets map[string][]Preset `json:"provider_presets,omitempty"`
 }
 
 // App groups several profiles under one name so something outside kizuna
@@ -158,27 +164,25 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return profileCommand(args[1:], &cfg, configPath, stdout)
 	case "app":
 		return appCommand(args[1:], &cfg, configPath, stdout)
+	case "preset":
+		return presetCommand(args[1:], &cfg, configPath, stdout)
 	case "mcp":
 		return mcpCommand(args[1:], cfg, stdout)
 	case "skill":
 		return skillCommand(args[1:], cfg, stdout)
 	case "run":
-		rest := args[1:]
-		plain := false
-		if len(rest) > 0 && isPlainFlag(rest[0]) {
-			plain, rest = true, rest[1:]
+		flags, rest, err := parseLaunchFlags(args[1:])
+		if err != nil {
+			return err
 		}
 		if len(rest) < 1 {
-			return errors.New("usage: kizuna run [-p|--plain] <profile> [command arguments...]")
+			return errors.New("usage: kizuna run [-p|--plain] [--preset <name>] <profile> [command arguments...]")
 		}
 		profile, err := resolveProfile(cfg, rest[0])
 		if err != nil {
 			return err
 		}
-		if _, isResume := parseResumeRequest(rest[1:]); isResume {
-			return resumeProfile(profile, rest[1:], stdout, stderr)
-		}
-		return launch(profile, rest[1:], plain, stdout, stderr)
+		return launchFlagged(cfg, profile, flags, rest[1:], stdout, stderr)
 	case "login":
 		if len(args) != 2 {
 			return errors.New("usage: kizuna login <profile>")
@@ -293,21 +297,18 @@ func run(args []string, stdout, stderr io.Writer) error {
 		// argument. Keep all named commands above reserved, so this shorthand
 		// cannot make an existing command ambiguous. The plain flag may precede
 		// the profile, as it does after `run`.
-		rest, plain := args, false
-		if isPlainFlag(rest[0]) {
-			plain, rest = true, rest[1:]
+		flags, rest, err := parseLaunchFlags(args)
+		if err != nil {
+			return err
 		}
 		if len(rest) == 0 {
-			return errors.New("usage: kizuna [-p|--plain] <profile> [command arguments...]")
+			return errors.New("usage: kizuna [-p|--plain] [--preset <name>] <profile> [command arguments...]")
 		}
 		profile, err := resolveProfile(cfg, rest[0])
 		if err != nil {
 			return fmt.Errorf("unknown command, profile, or app %q; try 'kizuna help'", rest[0])
 		}
-		if _, isResume := parseResumeRequest(rest[1:]); isResume {
-			return resumeProfile(profile, rest[1:], stdout, stderr)
-		}
-		return launch(profile, rest[1:], plain, stdout, stderr)
+		return launchFlagged(cfg, profile, flags, rest[1:], stdout, stderr)
 	}
 }
 
@@ -376,7 +377,57 @@ func profileCommand(args []string, cfg *Config, path string, stdout io.Writer) e
 }
 
 func launch(profile Profile, args []string, plain bool, stdout, stderr io.Writer) error {
-	return launchProfileCommand(profile.Command, profileRunArgs(profile, args, plain), plain, profile, stdout, stderr)
+	return launchProfileCommand(profile.Command, profileRunArgs(profile, args, plain), plain, nil, profile, stdout, stderr)
+}
+
+// launchFlags are the words that may come before the profile name on a launch.
+// They come before it so they can never be mistaken for the provider's own
+// flags after it, opencode's `-p` among them.
+type launchFlags struct {
+	plain  bool
+	preset string
+}
+
+func parseLaunchFlags(args []string) (launchFlags, []string, error) {
+	var flags launchFlags
+	for len(args) > 0 {
+		switch {
+		case isPlainFlag(args[0]):
+			flags.plain, args = true, args[1:]
+		case args[0] == "--preset":
+			if len(args) < 2 {
+				return flags, nil, errors.New("--preset needs a preset name")
+			}
+			flags.preset, args = args[1], args[2:]
+		case strings.HasPrefix(args[0], "--preset="):
+			flags.preset, args = strings.TrimPrefix(args[0], "--preset="), args[1:]
+		default:
+			return flags, args, nil
+		}
+	}
+	return flags, args, nil
+}
+
+// launchFlagged launches a profile as its flags ask. A preset's arguments go
+// in front of whatever was typed after the profile, and its variables are
+// passed as if typed, so they win as the p prompt's do. With --plain the
+// preset is still applied; only the stored defaults are dropped.
+func launchFlagged(cfg Config, profile Profile, flags launchFlags, args []string, stdout, stderr io.Writer) error {
+	if flags.preset == "" {
+		if _, isResume := parseResumeRequest(args); isResume {
+			return resumeProfile(profile, args, stdout, stderr)
+		}
+		return launch(profile, args, flags.plain, stdout, stderr)
+	}
+	preset, err := findPreset(cfg, profile, flags.preset)
+	if err != nil {
+		return err
+	}
+	if _, isResume := parseResumeRequest(args); isResume {
+		return errors.New("--preset starts a new session; resume one without it")
+	}
+	full := append(append([]string(nil), preset.Args...), args...)
+	return launchProfileCommand(profile.Command, profileRunArgs(profile, full, flags.plain), flags.plain, preset.Env, profile, stdout, stderr)
 }
 
 func launchExclusive(profile Profile, args []string, stdout, stderr io.Writer) error {
@@ -575,7 +626,7 @@ func runLockedCommand(cmd *exec.Cmd, workdir, title string, signals *signalForwa
 	return runCommandWithLock(cmd, lockDir, unlock, title, false, signals, nil)
 }
 
-func launchProfileCommand(command string, args []string, plain bool, profile Profile, stdout, stderr io.Writer) error {
+func launchProfileCommand(command string, args []string, plain bool, typed []string, profile Profile, stdout, stderr io.Writer) error {
 	// Before the lock: seeding an OpenCode instance can take seconds.
 	signals := forwardSignals()
 	defer signals.stop()
@@ -593,7 +644,7 @@ func launchProfileCommand(command string, args []string, plain bool, profile Pro
 	}
 	// The environment depends on the lock directory: an isolated OpenCode
 	// instance points its data/state homes at the instance, not the profile.
-	cmd.Env = withLaunchEnv(launchEnvironment(profile, workdir, lockDir, os.Environ()), profile, plain, nil)
+	cmd.Env = withLaunchEnv(launchEnvironment(profile, workdir, lockDir, os.Environ()), profile, plain, typed)
 	refreshInboxMod(profile)
 	// A fresh OpenCode store holds no sessions; bring in the one being reopened.
 	prepareOpenCodeInstance(profile, workdir, lockDir, commandFolder(cmd), args, stderr)
@@ -1215,6 +1266,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  kizuna <profile> [arguments...]             shorthand for ai run")
 	fmt.Fprintln(w, "  kizuna run -p <profile> [arguments...]      run with no default arguments")
 	fmt.Fprintln(w, "  kizuna -p <profile> [arguments...]          shorthand, same flag")
+	fmt.Fprintln(w, "  kizuna --preset <name> <profile> [args...]  launch once with a preset (also after run)")
+	fmt.Fprintln(w, "  kizuna preset list|add|rm|hide              named launch variants; see doc/presets.md")
 	fmt.Fprintln(w, "  kizuna run <profile> resume [session-id]")
 	fmt.Fprintln(w, "  kizuna <profile> resume [session-id]        reopen a recent conversation")
 	fmt.Fprintln(w, "  kizuna env <profile>")
