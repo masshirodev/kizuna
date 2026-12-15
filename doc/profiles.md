@@ -152,7 +152,7 @@ app before it can be renamed.
 
 A second account for the same provider usually wants the first one's setup: the
 same MCP servers, the same skills, the same settings, the same default
-arguments. `kizuna profile clone` makes that profile without making it by hand.
+arguments and presets. `kizuna profile clone` makes that profile without making it by hand.
 
 ```sh
 kizuna profile clone max spare
