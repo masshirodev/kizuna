@@ -1,7 +1,26 @@
 # Brief: editing presets in the TUI
 
-Kind: design handoff. Card: `c204` ("Launch presets: per-provider and
-per-profile, cycled with ← →").
+Repository: https://github.com/masshirodev/kizuna (public). It's my repository and my
+GitHub account is connected to claude.ai, so attach it to this session
+yourself with read-only access (you never need to write to it), then make a
+shallow clone and read the code. A plain `git clone` or `gh` has no
+credentials here, so don't start there. If attaching is refused, ask me once
+to approve it rather than designing from this brief alone, and ask me for the
+files only if that fails too.
+
+Read these first:
+
+- `doc/presets.md`: what a preset is, its two scopes, and the board keys.
+- `doc/tui.md`: the board, "Typing in a field", and the `p` prompt with its
+  pinned sets.
+- `cmd/kizuna/presets.go`: the model, and the CLI that edits it today.
+- `cmd/kizuna/cockpit.go` and `cmd/kizuna/expansion.go`: the board row and the
+  expansion under it, where the preset tag and the variant's command are drawn.
+- `cmd/kizuna/integrationsbox.go` and `updateShare` in `cmd/kizuna/tui.go`: the
+  two existing two-pane boxes, which this one should look like it belongs with.
+
+This brief is for Claude Design. It is not a plan, and nothing below is built.
+Card: `c204` ("Launch presets: per-provider and per-profile, cycled with ← →").
 
 ## What exists
 
@@ -66,7 +85,18 @@ other profiles it reaches.
 
 ## Ask
 
-Render the box at 140 and 80 columns, with a profile that has two provider
-presets (one hidden), one replaced, and one of its own. Also render the add
-flow, with the scope choice and the warning about the profiles a provider
-preset reaches. Look at every board you render before handing it back.
+Draw the box at 140 and at 80 columns, on the board's dark theme, for a
+profile with two provider presets (one of them hidden), one provider preset
+the profile replaces, and one preset of its own. Also draw the add flow, with
+the scope choice and the warning that names the other profiles a provider
+preset reaches.
+
+Before you finish, render every page and board you drew, at each width and
+theme the brief asks for, and look at the result. Fix anything cut off,
+overlapping, empty or unreadable, then render it again. Don't call a board done
+from its markup alone.
+
+When the design is done, append ` [finished]` to the artifact's title and end
+the page with this line on its own:
+
+Status: finished
