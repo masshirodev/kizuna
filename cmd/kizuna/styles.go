@@ -79,9 +79,12 @@ var (
 	usageWarningStyle  = lipgloss.NewStyle().Foreground(colorWarn)
 	usageCriticalStyle = lipgloss.NewStyle().Bold(true).Foreground(colorDanger)
 
-	cursorBarStyle   = lipgloss.NewStyle().Foreground(colorAccent)
-	nameStyle        = lipgloss.NewStyle().Foreground(colorText)
-	nameActiveStyle  = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
+	cursorBarStyle  = lipgloss.NewStyle().Foreground(colorAccent)
+	nameStyle       = lipgloss.NewStyle().Foreground(colorText)
+	nameActiveStyle = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
+	// presetTagStyle is the `[haiku]` after a name: the launch Enter would
+	// start differs from the profile's own, and says so apart from the name.
+	presetTagStyle   = lipgloss.NewStyle().Foreground(colorInfo)
 	liveStyle        = lipgloss.NewStyle().Foreground(colorSuccess)
 	emptyStateStyle  = lipgloss.NewStyle().Foreground(colorMuted).PaddingLeft(2)
 	sectionTitle     = lipgloss.NewStyle().Bold(true).Foreground(colorText).PaddingLeft(1)

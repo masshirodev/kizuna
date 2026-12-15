@@ -170,6 +170,11 @@ func (m tuiModel) bottomBarView(frame layout) string {
 	}
 	right := renderKeys(helpEntry{"space", "all actions"}, helpEntry{"?", "keys"})
 	entries := []helpEntry{{"↵", "run"}, {"R", "resume"}, {"H", "hand off"}, {"p", "args"}, {"/", "find"}}
+	// The bar names ← → only where they would do something, beside p, which
+	// they extend; a board with no presets anywhere never learns of them.
+	if profile, ok := m.selectedProfile(); ok && len(profilePresets(m.providerPresets, profile)) > 0 {
+		entries = []helpEntry{{"↵", "run"}, {"←→", "preset"}, {"R", "resume"}, {"H", "hand off"}, {"p", "args"}, {"/", "find"}}
+	}
 	if len(m.profiles) == 0 {
 		right = renderKeys(helpEntry{"q", "quit"})
 		entries = []helpEntry{{"a", "add a profile"}}
@@ -394,7 +399,7 @@ func (m tuiModel) boardLines(visible []Profile, c boardColumns, width int, level
 		}
 		lines = append(lines, m.boardRow(profile, selected, c, width))
 		if selected {
-			lines = append(lines, m.expansion(profile, c, width, level)...)
+			lines = append(lines, m.expansion(m.launchView(profile), c, width, level)...)
 		} else if !folded {
 			lines = append(lines, m.nestedInstances(profile, width)...)
 		}
@@ -437,8 +442,7 @@ func (m tuiModel) boardRow(profile Profile, selected bool, c boardColumns, width
 	if selected {
 		bar, name = ink.render(cursorBarStyle, "▌ "), nameActiveStyle
 	}
-	line := bar +
-		ink.render(name, pad(truncate(profile.Name, c.name-1), c.name)) +
+	line := bar + m.nameCell(ink, name, profile, selected, c) +
 		ink.render(providerStyle(profile.Provider), pad(truncate(profile.Provider, c.provider-1), c.provider))
 	cells := 2*c.cell() + 4
 	if reportsQuota(profile.Provider) {
@@ -457,6 +461,21 @@ func (m tuiModel) boardRow(profile Profile, selected bool, c boardColumns, width
 		}
 	}
 	return padStyled(ink, line, width)
+}
+
+// nameCell is the profile's name, followed on the selected row by the preset
+// ← → has chosen: `ultra [haiku]`. The tag gives way before the name does,
+// since the name is what says which account pays.
+func (m tuiModel) nameCell(ink pen, style lipgloss.Style, profile Profile, selected bool, c boardColumns) string {
+	room := c.name - 1
+	preset, chosen := m.selectedPreset(profile)
+	if !selected || !chosen || lipgloss.Width(profile.Name) >= room {
+		return ink.render(style, pad(truncate(profile.Name, room), c.name))
+	}
+	tag := truncate(" ["+preset.Name+"]", room-lipgloss.Width(profile.Name))
+	used := lipgloss.Width(profile.Name) + lipgloss.Width(tag)
+	return ink.render(style, profile.Name) + ink.render(presetTagStyle, tag) +
+		ink.render(lipgloss.NewStyle(), strings.Repeat(" ", max(c.name-used, 0)))
 }
 
 // padStyled pads a row out to the width in the row's own background, so a

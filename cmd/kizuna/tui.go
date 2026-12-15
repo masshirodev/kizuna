@@ -248,6 +248,67 @@ type tuiModel struct {
 	// now is the clock the frame was rendered against, so uptimes and reset
 	// times are stable within a frame and fixed under test.
 	now time.Time
+	// providerPresets are the presets every profile of a provider offers, and
+	// chosen the one picked with ← → (presets.go). chosen names its profile
+	// rather than a row, so a re-ranked board cannot carry it to another
+	// account; it is dropped when the cursor moves and after a launch, since a
+	// preset is for one launch and the plain profile is what Enter means.
+	providerPresets map[string][]Preset
+	chosen          chosenPreset
+}
+
+type chosenPreset struct {
+	profile string
+	name    string
+}
+
+// selectedPreset is the preset chosen for the profile, if it still offers one
+// of that name.
+func (m tuiModel) selectedPreset(profile Profile) (Preset, bool) {
+	if m.chosen.profile != profile.Name || m.chosen.name == "" {
+		return Preset{}, false
+	}
+	for _, preset := range profilePresets(m.providerPresets, profile) {
+		if preset.Name == m.chosen.name {
+			return preset, true
+		}
+	}
+	return Preset{}, false
+}
+
+// cyclePreset steps through the plain profile and then each of its presets,
+// wrapping at both ends, so the plain launch is always one step from any.
+func (m *tuiModel) cyclePreset(profile Profile, step int) {
+	presets := profilePresets(m.providerPresets, profile)
+	if len(presets) == 0 {
+		m.setStatus(statusErr, profile.Name+" has no presets; see 'kizuna preset add'")
+		return
+	}
+	position := 0
+	if current, ok := m.selectedPreset(profile); ok {
+		for index, preset := range presets {
+			if preset.Name == current.Name {
+				position = index + 1
+			}
+		}
+	}
+	count := len(presets) + 1
+	position = ((position+step)%count + count) % count
+	if position == 0 {
+		m.chosen = chosenPreset{}
+	} else {
+		m.chosen = chosenPreset{profile: profile.Name, name: presets[position-1].Name}
+	}
+	m.clearStatus()
+}
+
+// launchView is the profile as Enter would launch it now, which is what the
+// expansion describes.
+func (m tuiModel) launchView(profile Profile) Profile {
+	if preset, ok := m.selectedPreset(profile); ok {
+		return withPreset(profile, preset)
+	}
+	return profile
 }
 
 // logEntry is one line of the log panel.
@@ -445,11 +506,12 @@ func runTUI() error {
 		return err
 	}
 	m := tuiModel{
-		configPath: configPath,
-		profiles:   sortedProfiles(cfg.Profiles),
-		workingDir: workingDir,
-		autoSwap:   cfg.Settings.AutoSwap,
-		lineage:    handedOff(readLineage()),
+		configPath:      configPath,
+		profiles:        sortedProfiles(cfg.Profiles),
+		providerPresets: cfg.ProviderPresets,
+		workingDir:      workingDir,
+		autoSwap:        cfg.Settings.AutoSwap,
+		lineage:         handedOff(readLineage()),
 	}
 	// Same reclaim as the CLI path: a TUI opened after a power-off or a
 	// term kill merges whatever the dead launches left behind.
@@ -718,12 +780,22 @@ func (m tuiModel) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "up", "k":
 		if m.cursor > 0 {
 			m.cursor--
+			m.chosen = chosenPreset{}
 			return m, m.loadCockpitCmd()
 		}
 	case "down", "j":
 		if m.cursor < len(m.visibleProfiles())-1 {
 			m.cursor++
+			m.chosen = chosenPreset{}
 			return m, m.loadCockpitCmd()
+		}
+	case "left":
+		if hasSelection {
+			m.cyclePreset(profile, -1)
+		}
+	case "right":
+		if hasSelection {
+			m.cyclePreset(profile, 1)
 		}
 	case "/":
 		m.searching = true
@@ -806,6 +878,12 @@ func (m tuiModel) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "p":
 		if hasSelection {
 			m.openParams()
+			// A chosen preset is where the arguments start, to run as it is or
+			// to add to; the history still opens under it.
+			if preset, ok := m.selectedPreset(profile); ok {
+				m.params, m.paramsTail = preset.line(), 0
+				m.chosen = chosenPreset{}
+			}
 		}
 	case "l":
 		if hasSelection {
@@ -813,6 +891,10 @@ func (m tuiModel) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "enter":
 		if hasSelection {
+			if preset, ok := m.selectedPreset(profile); ok {
+				m.chosen = chosenPreset{}
+				return m, m.execProfileWith(profile, profileRunArgs(profile, preset.Args, false), preset.Env, false, m.workingDir)
+			}
 			return m, m.execProfile(profile, profileRunArgs(profile, nil, false), false)
 		}
 	case "u":

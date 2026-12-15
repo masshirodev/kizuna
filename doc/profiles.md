@@ -37,6 +37,10 @@ cannot collide with a provider's own `-p` after it (opencode's `auth login -p`).
 Everything else about the launch is unchanged — the environment, the run lock,
 the OpenCode instance copy, and the indicator.
 
+For a variant you want now and then rather than every time, such as a cheaper
+model for a quick question, use a preset instead of editing the defaults
+([presets.md](presets.md)).
+
 Default arguments are not used for login or integration commands. Set them in
 the interactive profile editor; shell-style quotes group values with spaces
 without invoking a shell. The same editor accepts a short note for each profile.
@@ -148,7 +152,7 @@ app before it can be renamed.
 
 A second account for the same provider usually wants the first one's setup: the
 same MCP servers, the same skills, the same settings, the same default
-arguments. `kizuna profile clone` makes that profile without making it by hand.
+arguments and presets. `kizuna profile clone` makes that profile without making it by hand.
 
 ```sh
 kizuna profile clone max spare

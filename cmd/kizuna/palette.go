@@ -34,6 +34,7 @@ func paletteColumns() [][]paletteGroup {
 			{"CONVERSATION", []paletteAction{
 				{"↵", "enter", "run it here"},
 				{"p", "p", "run with arguments"},
+				{"←→", "right", "run with a preset"},
 				{"R", "R", "resume a conversation"},
 				{"ctrl+f", "ctrl+f", "search what was said"},
 				{"h", "h", "open a live instance"},
