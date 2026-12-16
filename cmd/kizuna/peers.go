@@ -59,6 +59,13 @@ type peer struct {
 	Headless bool   `json:"headless,omitempty"`
 	Session  string `json:"session,omitempty"`
 	Title    string `json:"title,omitempty"`
+	// LastTool and LastMessage are what the agent is doing: its newest tool
+	// call in a line (`Bash: Run the tests`) and the newest text it wrote,
+	// capped. Read off a Claude session's transcript; empty for providers
+	// kizuna reads no transcript of. doc/agent-messaging.md, "What an agent
+	// is doing".
+	LastTool    string `json:"last_tool,omitempty"`
+	LastMessage string `json:"last_message,omitempty"`
 	// Name is Claude Code's slug for the session (`ranma-18`), the handle its
 	// own peer messaging uses.
 	Name    string    `json:"name,omitempty"`
@@ -142,7 +149,7 @@ func collectPeers(cfg Config) []peer {
 			if profile.Indicator == tmuxIndicator {
 				p.TmuxSocket = tmuxSocketPath(instance.lockDir)
 			}
-			place := instanceWorkPlace(profile, instance, func(folder string) gitCheckout {
+			place, activity := instanceWorkPlace(profile, instance, func(folder string) gitCheckout {
 				checkout, seen := gitCache[folder]
 				if !seen {
 					checkout = readGitCheckout(folder)
@@ -150,6 +157,7 @@ func collectPeers(cfg Config) []peer {
 				}
 				return checkout
 			})
+			p.LastTool, p.LastMessage = activity.lastTool, activity.lastMessage
 			if place.folder != "" {
 				p.Folder, p.FolderInferred = place.folder, place.inferred
 				if filepath.Clean(place.folder) != filepath.Clean(instance.folder) {
@@ -174,10 +182,11 @@ func collectPeers(cfg Config) []peer {
 	return peers
 }
 
-// instanceWorkPlace says where an instance is working. A Claude session's
-// transcript says where it has moved to since launch; the other providers
-// record nothing kizuna reads yet, and stay at their launch folder.
-func instanceWorkPlace(profile Profile, instance profileInstance, lookup func(string) gitCheckout) workPlace {
+// instanceWorkPlace says where an instance is working, and what its
+// transcript says it is doing. A Claude session's transcript says where it
+// has moved to since launch; the other providers record nothing kizuna reads
+// yet, stay at their launch folder, and say nothing of what they do.
+func instanceWorkPlace(profile Profile, instance profileInstance, lookup func(string) gitCheckout) (workPlace, transcriptActivity) {
 	if profile.Provider == "claude" {
 		if path := liveClaudeTranscript(profile, instance.session.id); path != "" {
 			activity := readTranscriptActivity(path)
@@ -185,10 +194,10 @@ func instanceWorkPlace(profile Profile, instance profileInstance, lookup func(st
 			if cwd == "" {
 				cwd = instance.folder
 			}
-			return resolveWorkPlace(cwd, activity.hints, lookup)
+			return resolveWorkPlace(cwd, activity.hints, lookup), activity
 		}
 	}
-	return resolveWorkPlace(instance.folder, nil, lookup)
+	return resolveWorkPlace(instance.folder, nil, lookup), transcriptActivity{}
 }
 
 // linkLeads fills in each instance's role from the leads recorded at launch.

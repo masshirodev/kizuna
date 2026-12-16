@@ -91,6 +91,30 @@ Codex records each turn's `cwd` and each shell call's `workdir` in its rollout,
 which would serve. It is not read yet, because this machine had no rollout with
 tool calls in it to check the format against.
 
+## What an agent is doing
+
+A pane showing a Claude Code agent cannot say what it is doing: the bottom of
+its screen is Claude's own prompt box, permission line and tips, so a plugin
+that shows a pane's last lines (agents.ranma's agent screen, before
+2026-12-16) shows the same chrome for every agent. The transcript says it
+instead, and kizuna already reads its tail to place the agent (above), so the
+same pass reports two more things in `--json` and `list_peers`:
+
+- **`last_tool`**: the newest tool call, in one line of at most 160
+  characters: the tool, then what it acts on. A shell call is its
+  `description` when the agent wrote one (it is written for a reader) and the
+  command's first line otherwise; a file is given relative to the session's
+  working directory when it is inside it; an MCP tool is named without its
+  `mcp__<server>__` prefix (`updateCard`).
+- **`last_message`**: the newest text the agent wrote, trimmed and capped at
+  600 characters, which holds the point a report opens with.
+
+Both are the newest, not the current: an idle agent's `last_tool` is the last
+thing it did before it stopped. A subagent's lines (`isSidechain`) are its own
+work and are skipped. Neither shows in the `kizuna peers` table, which has no
+room for them. Codex, OpenCode and Antigravity report neither, for the reason
+they are placed at their launch folder.
+
 ## Leads and workers
 
 An agent that launches other agents through `kizuna` (a wave coordinator running

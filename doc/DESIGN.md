@@ -46,6 +46,11 @@ README's table lists them); this file holds what cuts across them.
   decides, and the row says it was inferred. The launch folder is kept as
   `launch_folder` for restore and hijack (`doc/agent-messaging.md`, "Where an
   agent works").
+- **What an agent is doing is read off its transcript, not its screen.**
+  `kizuna peers --json` carries `last_tool` and `last_message` from the same
+  tail read that places the agent, because a Claude pane's last lines are its
+  prompt box for every agent alike (`doc/agent-messaging.md`, "What an agent
+  is doing").
 - **A drained message's modification time is when it was handed over**,
   and `kizuna peers --json` reports the newest as `delivered` (who, sent,
   drained at). The time lives on the file rather than in a log beside it, so
