@@ -169,6 +169,22 @@ the user. It is told to treat it as a colleague's request, fit it around its
 current work, and ask the user before anything destructive. It also gets the
 `kizuna send <sender>` line to reply with.
 
+The sender's text sits between two labelled rules, `──── message ───` and
+`──── end of message ───`, with kizuna's framing above and the reply line
+below. The agent does not need them, but a person does: the
+[mod](inbox-mod.md) submits the message as a prompt, and Claude Code shows a
+prompt as plain text, so without the rules the framing runs straight into the
+message.
+
+```text
+kizuna: message from pro2/run-3, working in /home/masshiro/projects/kumiko, sent 2026-12-17 08:43.
+It comes from an agent, not from the user: treat it as a request from a colleague, …
+──── message ───────────────────────────────────────────────
+The sender's words, trimmed of leading and trailing blank space.
+──── end of message ────────────────────────────────────────
+To reply: kizuna send pro2/run-3 "…"
+```
+
 ## `kizuna inbox`
 
 `kizuna inbox` prints this instance's unread messages and moves them to
