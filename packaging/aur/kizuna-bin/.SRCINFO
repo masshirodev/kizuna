@@ -1,6 +1,6 @@
 pkgbase = kizuna-bin
 	pkgdesc = One launcher for several AI CLI accounts (Claude Code, Codex, OpenCode, Antigravity), each isolated in its own profile
-	pkgver = 0.1.0
+	pkgver = 0.2.0
 	pkgrel = 1
 	url = https://github.com/masshirodev/kizuna
 	install = kizuna.install
@@ -16,9 +16,9 @@ pkgbase = kizuna-bin
 	optdepends = ranma: resume-all and the tmux shim open their panes in ranma
 	provides = kizuna
 	conflicts = kizuna
-	source_x86_64 = https://github.com/masshirodev/kizuna/releases/download/v0.1.0/kizuna-0.1.0-linux-amd64.tar.gz
-	sha256sums_x86_64 = 085144c424a99529c6e0381f0cbe01b8f96eb081c98bc422aab00ded924fd966
-	source_aarch64 = https://github.com/masshirodev/kizuna/releases/download/v0.1.0/kizuna-0.1.0-linux-arm64.tar.gz
-	sha256sums_aarch64 = 0ed4c28bcdf52fe5121d717912ca4f28f731d8a81c070b29ef044315e0ec0986
+	source_x86_64 = https://github.com/masshirodev/kizuna/releases/download/v0.2.0/kizuna-0.2.0-linux-amd64.tar.gz
+	sha256sums_x86_64 = 5bb75e71c57db8e2d49ca2158e4b13a48b8e2775b3ff4ff9a3c47fa05fd26a79
+	source_aarch64 = https://github.com/masshirodev/kizuna/releases/download/v0.2.0/kizuna-0.2.0-linux-arm64.tar.gz
+	sha256sums_aarch64 = b4e0e4d58e24780df3faec54217d22e8cd81d39d7b5d134c3d8e099cd67ea01f
 
 pkgname = kizuna-bin
