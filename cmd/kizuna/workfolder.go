@@ -32,10 +32,16 @@ const (
 
 // transcriptActivity is what the tail of a transcript says about where the
 // session is: its newest working directory, and the folders its most recent
-// tool calls touched, newest first.
+// tool calls touched, newest first. lastTool and lastMessage are what it is
+// doing: its newest tool call, summarised (toolSummary), and the newest text
+// it wrote, which is what a pane showing the agent cannot, as Claude Code's
+// own prompt box fills the bottom of its screen. doc/agent-messaging.md,
+// "What an agent is doing".
 type transcriptActivity struct {
-	cwd   string
-	hints []string
+	cwd         string
+	hints       []string
+	lastTool    string
+	lastMessage string
 }
 
 var (
@@ -64,13 +70,15 @@ func readTranscriptActivity(path string) transcriptActivity {
 		// the rest (tool output above all) are most of the bytes.
 		hasCWD := activity.cwd == "" && bytes.Contains(line, []byte(`"cwd"`))
 		hasTool := bytes.Contains(line, []byte(`"tool_use"`))
-		if !hasCWD && !hasTool {
+		hasText := activity.lastMessage == "" && bytes.Contains(line, []byte(`"text"`))
+		if !hasCWD && !hasTool && !hasText {
 			continue
 		}
 		var entry struct {
-			Type    string `json:"type"`
-			CWD     string `json:"cwd"`
-			Message struct {
+			Type      string `json:"type"`
+			CWD       string `json:"cwd"`
+			Sidechain bool   `json:"isSidechain"`
+			Message   struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
@@ -82,6 +90,15 @@ func readTranscriptActivity(path string) transcriptActivity {
 		if activity.cwd == "" && entry.CWD != "" {
 			activity.cwd = entry.CWD
 		}
+		if entry.Type == "assistant" && !entry.Sidechain {
+			tool, text := assistantNewest(entry.Message.Content, entry.CWD)
+			if activity.lastTool == "" {
+				activity.lastTool = tool
+			}
+			if activity.lastMessage == "" {
+				activity.lastMessage = text
+			}
+		}
 		if entry.Type == "assistant" {
 			// Calls within one message ran in order, so the last is newest.
 			calls := toolCallFolders(entry.Message.Content, entry.CWD)
@@ -91,6 +108,116 @@ func readTranscriptActivity(path string) transcriptActivity {
 		}
 	}
 	return activity
+}
+
+// lastMessageRunes caps the text reported as an agent's last message: enough
+// for the point a report opens with, which is what a glance wants, without
+// carrying a whole report through every `peers --json`.
+const lastMessageRunes = 600
+
+// assistantNewest reads one assistant entry's newest tool call, summarised,
+// and its newest text block, trimmed and capped. Either is empty when the
+// entry has none.
+func assistantNewest(content json.RawMessage, cwd string) (tool, text string) {
+	var items []struct {
+		Type  string          `json:"type"`
+		Name  string          `json:"name"`
+		Text  string          `json:"text"`
+		Input json.RawMessage `json:"input"`
+	}
+	if json.Unmarshal(content, &items) != nil {
+		return "", ""
+	}
+	for index := len(items) - 1; index >= 0; index-- {
+		item := items[index]
+		switch item.Type {
+		case "tool_use":
+			if tool == "" {
+				tool = toolSummary(item.Name, item.Input, cwd)
+			}
+		case "text":
+			if text == "" {
+				text = capRunes(strings.TrimSpace(item.Text), lastMessageRunes)
+			}
+		}
+	}
+	return tool, text
+}
+
+// toolSummaryRunes caps a tool call's summary to one line of a narrow pane.
+const toolSummaryRunes = 160
+
+// toolSummary says what a tool call does in one line: the tool, then what it
+// acts on. A shell command is its description when the agent gave one, since
+// that is written for a reader, and its first line otherwise. A path inside
+// the call's working directory is given relative to it.
+func toolSummary(name string, input json.RawMessage, cwd string) string {
+	var fields struct {
+		Description  string `json:"description"`
+		Command      string `json:"command"`
+		FilePath     string `json:"file_path"`
+		NotebookPath string `json:"notebook_path"`
+		Path         string `json:"path"`
+		Pattern      string `json:"pattern"`
+		URL          string `json:"url"`
+		Query        string `json:"query"`
+		Prompt       string `json:"prompt"`
+	}
+	_ = json.Unmarshal(input, &fields)
+	// An MCP tool's name is mcp__<server>__<tool>: the tool says what it does.
+	if strings.HasPrefix(name, "mcp__") {
+		if cut := strings.LastIndex(name, "__"); cut > len("mcp_") {
+			name = name[cut+2:]
+		}
+	}
+	object := ""
+	switch {
+	case fields.Description != "":
+		object = fields.Description
+	case fields.Command != "":
+		object, _, _ = strings.Cut(strings.TrimSpace(fields.Command), "\n")
+	case fields.FilePath != "" || fields.NotebookPath != "":
+		object = shortPath(fields.FilePath+fields.NotebookPath, cwd)
+	case fields.Pattern != "":
+		object = fields.Pattern
+		if fields.Path != "" {
+			object += " in " + shortPath(fields.Path, cwd)
+		}
+	case fields.Path != "":
+		object = shortPath(fields.Path, cwd)
+	case fields.URL != "":
+		object = fields.URL
+	case fields.Query != "":
+		object = fields.Query
+	case fields.Prompt != "":
+		object, _, _ = strings.Cut(strings.TrimSpace(fields.Prompt), "\n")
+	}
+	summary := name
+	if object = strings.Join(strings.Fields(object), " "); object != "" {
+		summary += ": " + object
+	}
+	return capRunes(summary, toolSummaryRunes)
+}
+
+// shortPath gives a path relative to the working directory when it is inside
+// it, and as it is otherwise.
+func shortPath(path, cwd string) string {
+	if cwd == "" || !filepath.IsAbs(path) {
+		return path
+	}
+	if rel, err := filepath.Rel(cwd, path); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	return path
+}
+
+// capRunes cuts text to at most limit runes, marking a cut with an ellipsis.
+func capRunes(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimRight(string(runes[:limit-1]), " \t\n") + "…"
 }
 
 // readTail returns up to limit bytes from the end of a file.

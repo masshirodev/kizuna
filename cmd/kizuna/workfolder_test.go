@@ -210,3 +210,81 @@ func TestPeersPlaceAClaudeSessionWhereItWorksNotWhereItStarted(t *testing.T) {
 		t.Fatalf("peers by launch folder = %d, want all three still found", len(kept))
 	}
 }
+
+func assistantLine(t *testing.T, sidechain bool, content ...map[string]any) string {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{
+		"type": "assistant", "cwd": "/work/repo", "isSidechain": sidechain,
+		"message": map[string]any{"content": content},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestTranscriptActivityReadsTheNewestToolCallAndText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	writeJSONL(t, path,
+		assistantLine(t, false, map[string]any{"type": "text", "text": "an older message"}),
+		assistantLine(t, false,
+			map[string]any{"type": "text", "text": "  Running the suite now.\n"},
+			map[string]any{"type": "tool_use", "name": "Read", "input": map[string]any{"file_path": "/work/repo/old.go"}},
+			map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": "go test ./...", "description": "Run the tests"}},
+		),
+		// A subagent's line is its own work, not the session's.
+		assistantLine(t, true,
+			map[string]any{"type": "text", "text": "a subagent's report"},
+			map[string]any{"type": "tool_use", "name": "Grep", "input": map[string]any{"pattern": "x"}},
+		),
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}`,
+	)
+	activity := readTranscriptActivity(path)
+	if activity.lastTool != "Bash: Run the tests" {
+		t.Fatalf("lastTool = %q, want the newest call of the session itself", activity.lastTool)
+	}
+	if activity.lastMessage != "Running the suite now." {
+		t.Fatalf("lastMessage = %q, want the newest text, trimmed", activity.lastMessage)
+	}
+}
+
+func TestToolSummarySaysWhatTheCallActsOn(t *testing.T) {
+	cases := []struct {
+		name  string
+		input map[string]any
+		want  string
+	}{
+		{"Bash", map[string]any{"command": "  make\n  make install"}, "Bash: make"},
+		{"Bash", map[string]any{"command": "make", "description": "Build it"}, "Bash: Build it"},
+		{"Edit", map[string]any{"file_path": "/work/repo/src/a.go"}, "Edit: src/a.go"},
+		{"Read", map[string]any{"file_path": "/elsewhere/b.go"}, "Read: /elsewhere/b.go"},
+		{"NotebookEdit", map[string]any{"notebook_path": "/work/repo/n.ipynb"}, "NotebookEdit: n.ipynb"},
+		{"Grep", map[string]any{"pattern": "TODO", "path": "/work/repo/cmd"}, "Grep: TODO in cmd"},
+		{"Glob", map[string]any{"pattern": "**/*.go"}, "Glob: **/*.go"},
+		{"LS", map[string]any{"path": "/work/repo"}, "LS: /work/repo"},
+		{"WebFetch", map[string]any{"url": "https://example.com"}, "WebFetch: https://example.com"},
+		{"WebSearch", map[string]any{"query": "go   json"}, "WebSearch: go json"},
+		{"Agent", map[string]any{"prompt": "find it\nthen more"}, "Agent: find it"},
+		{"mcp__lattice__updateCard", map[string]any{"id": 4}, "updateCard"},
+		{"TodoWrite", map[string]any{}, "TodoWrite"},
+	}
+	for _, c := range cases {
+		input, err := json.Marshal(c.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := toolSummary(c.name, input, "/work/repo"); got != c.want {
+			t.Errorf("toolSummary(%s, %v) = %q, want %q", c.name, c.input, got, c.want)
+		}
+	}
+	long, _ := json.Marshal(map[string]any{"command": strings.Repeat("é", 400)})
+	if got := []rune(toolSummary("Bash", long, "")); len(got) != toolSummaryRunes || got[len(got)-1] != '…' {
+		t.Fatalf("a long call is %d runes ending %q, want %d ending in an ellipsis", len(got), got[len(got)-1], toolSummaryRunes)
+	}
+}
+
+func TestAssistantNewestToleratesContentThatIsNotBlocks(t *testing.T) {
+	if tool, text := assistantNewest(json.RawMessage(`"plain"`), ""); tool != "" || text != "" {
+		t.Fatalf("got %q, %q from a string content, want nothing", tool, text)
+	}
+}
