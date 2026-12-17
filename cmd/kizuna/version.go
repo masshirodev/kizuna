@@ -17,7 +17,7 @@ import (
 
 // version is the release this source is. A v* tag must match it: the release
 // workflow refuses a tag that does not (doc/RELEASING.md).
-const version = "0.1.0"
+const version = "0.2.0"
 
 // packaged names where a packaged binary came from ("the AUR (kizuna-git)").
 // The release workflow and the AUR packages set it at link time with
