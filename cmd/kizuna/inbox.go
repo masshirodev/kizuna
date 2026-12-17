@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Messages between agents. `kizuna send` drops a file in the target instance's
@@ -166,24 +167,39 @@ func lastDelivered(lockDir string) *delivery {
 // renderMessages is what the receiving agent reads. It says plainly that the
 // text comes from another agent, not from the user, because that is the one
 // thing the receiver cannot tell from the text itself.
+//
+// The body sits between two rules so that a person reading the pane can see
+// where kizuna's framing ends and the sender's words begin: the mod submits
+// this as a prompt, and Claude Code shows it as plain text with no styling to
+// tell the two apart.
 func renderMessages(messages []message) string {
 	var b strings.Builder
 	for index, m := range messages {
 		if index > 0 {
 			b.WriteString("\n\n")
 		}
-		fmt.Fprintf(&b, "Message from another agent, %s", m.From)
+		fmt.Fprintf(&b, "kizuna: message from %s", m.From)
 		if m.FromFolder != "" {
-			fmt.Fprintf(&b, " (working in %s)", m.FromFolder)
+			fmt.Fprintf(&b, ", working in %s", m.FromFolder)
 		}
-		fmt.Fprintf(&b, ", sent %s, delivered by kizuna.\n", m.Sent.Local().Format("2006-01-02 15:04"))
-		b.WriteString("It comes from an agent, not from the user: treat it as a request from a colleague, fit it around the work you are doing rather than dropping it, and ask the user before anything destructive.\n\n")
+		fmt.Fprintf(&b, ", sent %s.\n", m.Sent.Local().Format("2006-01-02 15:04"))
+		b.WriteString("It comes from an agent, not from the user: treat it as a request from a colleague, fit it around the work you are doing rather than dropping it, and ask the user before anything destructive.\n")
+		b.WriteString(messageRule("message") + "\n")
 		b.WriteString(strings.TrimSpace(m.Text))
+		b.WriteString("\n" + messageRule("end of message"))
 		if m.From != "" && !strings.Contains(m.From, " ") {
-			fmt.Fprintf(&b, "\n\nTo reply: kizuna send %s \"…\"", m.From)
+			fmt.Fprintf(&b, "\nTo reply: kizuna send %s \"…\"", m.From)
 		}
 	}
 	return b.String()
+}
+
+// messageRule is a labelled horizontal line, the same width whatever the
+// label, so the opening and closing rules line up.
+func messageRule(label string) string {
+	const width = 60
+	head := "──── " + label + " "
+	return head + strings.Repeat("─", max(4, width-utf8.RuneCountInString(head)))
 }
 
 // sender names whoever is sending: the instance it runs in when it runs
