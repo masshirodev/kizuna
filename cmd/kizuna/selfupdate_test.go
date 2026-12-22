@@ -111,7 +111,7 @@ func TestEnsureRepoClonesWhenMissingAndLeavesAFreshCloneOnTheDefaultBranchAlone(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(calls), "clone git@github.com:"+updateRepo+".git "+want) {
+	if !strings.Contains(string(calls), "clone https://github.com/"+updateRepo+".git "+want) {
 		t.Fatalf("git was not asked to clone: %q", calls)
 	}
 	if strings.Contains(string(calls), "checkout") {

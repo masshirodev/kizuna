@@ -82,7 +82,9 @@ func ensureRepo(stdout, stderr io.Writer) (string, error) {
 		if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
 			return "", err
 		}
-		if err := runGit("", stdout, stderr, "clone", "git@github.com:"+updateRepo+".git", dir); err != nil {
+		// HTTPS, not SSH: GitHub refuses an SSH clone from anyone without a
+		// key on an account there, even of a public repository.
+		if err := runGit("", stdout, stderr, "clone", "https://github.com/"+updateRepo+".git", dir); err != nil {
 			return "", err
 		}
 	case statErr != nil:
