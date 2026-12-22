@@ -51,7 +51,7 @@ built with `-buildvcs=false` carries no revision and cannot be compared; `kizuna
 version` says so and names the fix. This is why `install.sh` no longer passes
 that flag.
 
-`masshirodev/kizuna` is private, so the check needs a token. It reads
+The check asks GitHub with a token. It reads
 `GH_TOKEN`, then `GITHUB_TOKEN`, then falls back to `gh auth token`, and
 disables itself when none of the three answers. The token is only sent to
 api.github.com in an `Authorization` header; it is never logged or written to
@@ -64,11 +64,14 @@ happened to run from — so updating never depends on where you keep your own
 copy. It is created on first use and kept on `main` from then on:
 
 ```
-› git clone git@github.com:masshirodev/kizuna.git ~/.config/kizuna/repo   # only if missing
-› git checkout main                                                       # only if not already there
+› git clone https://github.com/masshirodev/kizuna.git ~/.config/kizuna/repo   # only if missing
+› git checkout main                                                           # only if not already there
 › git pull --ff-only
 › sh ./install.sh
 ```
+
+The clone is over HTTPS, which needs no GitHub account or SSH key. A managed
+clone made before that keeps the remote it was cloned with.
 
 The first two lines are silent when there is nothing to do — most updates are
 just the last two. `install.sh` is preferred over a bare `go install` so there
