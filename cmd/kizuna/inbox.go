@@ -42,9 +42,14 @@ type message struct {
 	FromFolder string    `json:"from_folder,omitempty"`
 	Sent       time.Time `json:"sent"`
 	Text       string    `json:"text"`
+	// Kind is messageAnswer for the notice that the user answered or
+	// cancelled an ask (kumiko.go), and empty for an agent's message.
+	Kind string `json:"kind,omitempty"`
 
 	path string
 }
+
+const messageAnswer = "answer"
 
 func inboxPath(lockDir string) string {
 	return filepath.Join(lockDir, inboxDirectory)
@@ -178,6 +183,14 @@ func renderMessages(messages []message) string {
 		if index > 0 {
 			b.WriteString("\n\n")
 		}
+		if m.Kind == messageAnswer {
+			// Not framed as a colleague's request, which it is not, nor as
+			// the user's own words, which are only in Kumiko.
+			fmt.Fprintf(&b, "kizuna: news of a request you posted in Kumiko, sent %s.\n", m.Sent.Local().Format("2006-01-02 15:04"))
+			b.WriteString("It carries no answer: read the request in Kumiko before acting on it.\n")
+			b.WriteString(messageRule("notice") + "\n" + strings.TrimSpace(m.Text) + "\n" + messageRule("end of notice"))
+			continue
+		}
 		fmt.Fprintf(&b, "kizuna: message from %s", m.From)
 		if m.FromFolder != "" {
 			fmt.Fprintf(&b, ", working in %s", m.FromFolder)
@@ -278,13 +291,18 @@ func sendMessage(cfg Config, target, text string, options sendOptions) (sendResu
 		return sendResult{}, fmt.Errorf("%s is a worker that %s launched, and answers to it: send to the lead, %s, which owns the work (pass --worker, or to_worker, if this really is for the worker)", p.ID, p.Lead, p.Lead)
 	}
 	folder, _ := os.Getwd()
-	m := message{From: from, FromFolder: folder, Sent: time.Now(), Text: text}
+	return leaveMessage(p, message{From: from, FromFolder: folder, Sent: time.Now(), Text: text}, options.typeMode)
+}
+
+// leaveMessage puts a message in an agent's inbox and wakes the agent when
+// nothing else would.
+func leaveMessage(p peer, m message, typeMode string) (sendResult, error) {
 	if err := deliverMessage(p.lockDir, m); err != nil {
 		return sendResult{}, err
 	}
 	result := sendResult{Peer: p}
-	if shouldTypeNudge(p, options.typeMode) {
-		if err := typeNudge(p, m.From); err != nil {
+	if shouldTypeNudge(p, typeMode) {
+		if err := typeNudge(p, m); err != nil {
 			result.Summary = fmt.Sprintf("left in %s's inbox; typing a nudge into its pane failed: %v", p.ID, err)
 			return result, nil
 		}
@@ -334,12 +352,15 @@ func deliverySummary(p peer, typed bool) string {
 // nudgeText is typed at an idle agent's prompt. It is one line with nothing
 // a shell or a CLI would expand, and the message itself stays in the inbox:
 // a Claude Code with the hooks gets it as context on this very prompt.
-func nudgeText(from string) string {
-	return "[kizuna] Another agent (" + from + ") left you a message. Read it with `kizuna inbox` if it is not shown above, then carry on."
+func nudgeText(m message) string {
+	if m.Kind == messageAnswer {
+		return "[kizuna] There is news of a request you posted in Kumiko. Read the notice with `kizuna inbox` if it is not shown above, then carry on."
+	}
+	return "[kizuna] Another agent (" + m.From + ") left you a message. Read it with `kizuna inbox` if it is not shown above, then carry on."
 }
 
-func typeNudge(p peer, from string) error {
-	return typeIntoPane(p, nudgeText(from))
+func typeNudge(p peer, m message) error {
+	return typeIntoPane(p, nudgeText(m))
 }
 
 // typeIntoPane types one line at an agent's prompt and presses Enter. It is
@@ -452,9 +473,15 @@ func writeHookResponse(lockDir string, stdin io.Reader, stdout io.Writer) {
 		// AgentID is set when the hook fires inside one of the session's
 		// subagents, which run in the same process and share its hooks.
 		AgentID string `json:"agent_id"`
+		hookToolCall
 	}
 	data, _ := io.ReadAll(io.LimitReader(stdin, 1<<20))
 	_ = json.Unmarshal(data, &input)
+	if lockDir != "" && input.HookEventName == "PostToolUse" {
+		// Before the subagent check: an ask a subagent posted is the
+		// session's to hear about, since the subagent will be gone.
+		noteKumikoCall(lockDir, input.hookToolCall, time.Now())
+	}
 	if lockDir == "" || input.AgentID != "" {
 		// The mail is the session's, not a subagent's: handed to a subagent
 		// it would be acted on by an agent the sender never meant, and lost

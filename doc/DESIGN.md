@@ -19,7 +19,9 @@ README's table lists them); this file holds what cuts across them.
 ## Non-goals
 
 - **Handling credentials.** kizuna never reads, prints, or stores token
-  contents; each official CLI does its own login and refresh.
+  contents; each official CLI does its own login and refresh. The one token
+  kizuna uses itself is a Kumiko API token, for `kizuna kumiko`, and it is only
+  ever in the environment (`doc/kumiko.md`).
 - Replacing a provider's CLI or its configuration format. kizuna points a CLI
   at a directory and launches it; what is inside is the CLI's.
 
@@ -109,3 +111,11 @@ README's table lists them); this file holds what cuts across them.
   on a Claude row. A preset cannot store one of kizuna's own variables, as a
   default cannot. Editing them in the TUI waits on its design brief
   (`doc/briefs/PRESETS-EDITOR.md`); until then the CLI edits them.
+- **Whose a Kumiko ask is gets recorded as it is posted, by the messaging
+  hook**, and never worked out from the ask or left to a naming rule: a rule each
+  agent must remember fails silently in the one that forgets. The notice an
+  answer produces says where the answer is and never what it is, because any
+  process of the user's can write to an inbox (`doc/kumiko.md`, c200).
+- **`kizuna kumiko --watch` is the one long-running kizuna.** The watchdog stays a
+  timer: two minutes late is fine for a deadline, and not for an answer somebody
+  just gave. It ends when its own binary is replaced, so an update reaches it.

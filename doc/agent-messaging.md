@@ -231,6 +231,11 @@ ends by itself, because the inbox is empty the next time round. An event it
 does not know puts the messages back. In hook mode every failure is silent and
 exits 0, because a hook must never break the agent it runs in.
 
+The same hook notes one thing about the tool call it follows: an ask the session
+just posted to Kumiko, so that `kizuna kumiko` can tell it when the ask is
+answered ([kumiko.md](kumiko.md)). That notice arrives in this inbox too, marked
+`"kind": "answer"`, and is worded as news rather than as a message from an agent.
+
 ## `kizuna watchdog`
 
 The nudge `kizuna send` types at an idle agent, on a deadline instead of a

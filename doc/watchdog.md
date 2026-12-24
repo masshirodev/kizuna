@@ -146,9 +146,9 @@ runs `systemctl --user daemon-reload` and `enable --now kizuna-watchdog.timer`:
 With nothing armed a check reads one file and exits. Logs:
 `journalctl --user -u kizuna-watchdog.service`.
 
-Why a timer and not something else: kizuna has no daemon (the TUI runs only
-while someone has it open, and `kizuna mcp serve` lives and dies with one
-agent), and a dead-man's switch must not depend on the agent it watches. The
+Why a timer and not something else: a check every two minutes needs no process
+in between (the one kizuna service, [`kizuna kumiko`](kumiko.md), is optional and
+asks every 15 seconds), and a dead-man's switch must not depend on the agent it watches. The
 `integrate` commands configure one profile's provider; this is machine-wide,
 so it has its own `--install`.
 
