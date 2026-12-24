@@ -85,6 +85,10 @@ profile's stored defaults. See [doc/running.md](doc/running.md#run).
   "…"` types a nudge at an agent that sits idle past its deadline, so a hung
   background job cannot leave it waiting all night. See
   [doc/watchdog.md](doc/watchdog.md).
+- **Answers that reach the agent.** An agent asks you something in
+  [Kumiko](https://kumiko.ink) and stops; you answer on your phone;
+  `kizuna kumiko` tells the session that asked. Optional. See
+  [doc/kumiko.md](doc/kumiko.md).
 - **Queues.** `kizuna queue run heavy --slots 2 -- yarn run check` waits for a
   slot before it runs, and `kizuna queue push origin main` pushes through the
   branch's queue: fetch, rebase onto what landed, push. Two agents never push
@@ -127,6 +131,7 @@ on right now.
 | Quota left per profile, for scripts: `kizuna usage [--json]`, its JSON and exit codes | [doc/usage.md](doc/usage.md) |
 | How an idle Claude agent gets a message with nothing typed: the kizuna-inbox mod | [doc/inbox-mod.md](doc/inbox-mod.md) |
 | Nudging an agent left idle past a deadline: `kizuna watchdog` | [doc/watchdog.md](doc/watchdog.md) |
+| Telling an agent its Kumiko request was answered: `kizuna kumiko` | [doc/kumiko.md](doc/kumiko.md) |
 | Reopening every session a power cut killed: `kizuna resume-all` | [doc/restore.md](doc/restore.md) |
 | Waiting in a named line for a push or a heavy job: `kizuna queue` | [doc/queues.md](doc/queues.md) |
 | Coming from ai-session: what the rename moved, and what it kept | [doc/rename.md](doc/rename.md) |

@@ -66,7 +66,7 @@ func TestFindInstallsListsPathOrderThenKnownLocationsOnce(t *testing.T) {
 }
 
 func TestShadowWarningNamesTheInstallThatRunsWhenAnotherOneMoved(t *testing.T) {
-	root := t.TempDir()
+	root := folderOutsideHome(t)
 	sys := filepath.Join(root, "sys")
 	writeExecutable(t, filepath.Join(sys, "claude"), "#!/bin/sh\n")
 	native := nativeClaude(t, root, "1", "2")
@@ -83,7 +83,7 @@ func TestShadowWarningNamesTheInstallThatRunsWhenAnotherOneMoved(t *testing.T) {
 func TestShadowWarningPointsAtAShadowedInstallEvenWhenNothingMoved(t *testing.T) {
 	// The second press of u: the native install is already current, so the
 	// update changes nothing, and the old copy still runs.
-	root := t.TempDir()
+	root := folderOutsideHome(t)
 	sys := filepath.Join(root, "sys")
 	writeExecutable(t, filepath.Join(sys, "claude"), "#!/bin/sh\n")
 	native := nativeClaude(t, root, "2")

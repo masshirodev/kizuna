@@ -15,7 +15,9 @@ changing behaviour: it records the decisions.
   holds, take the one that holds, even when it is more work. Say what the
   cheaper way would cost instead of quietly taking it.
 - **kizuna never reads, prints, or stores token contents.** Every provider
-  keeps handling its own logins; kizuna only points it at a directory.
+  keeps handling its own logins; kizuna only points it at a directory. The
+  exception is its own Kumiko API token, taken from the environment and never
+  written (`doc/kumiko.md`).
 - **The installed `kizuna` runs every agent session on this machine**, yours
   included. Do not reinstall or rebuild it from a branch to try a change; build
   into the worktree (`go build ./cmd/kizuna`) and run that binary instead.
