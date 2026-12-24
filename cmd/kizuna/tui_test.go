@@ -1075,13 +1075,10 @@ func TestSelfUpdateKeyExplainsAnInvalidSourceOverride(t *testing.T) {
 // profile nor the way out.
 func TestDetailPanelSaysWhetherTheProviderCLIIsInstalled(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	// A short directory, because the detail column truncates the path it shows
-	// and t.TempDir names itself after the test.
-	binDir, err := os.MkdirTemp("", "aibin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(binDir) })
+	// The detail column truncates the path it shows, and a temp folder is as
+	// long as TMPDIR makes it: as a home it is always "~".
+	binDir := t.TempDir()
+	t.Setenv("HOME", binDir)
 	installed := filepath.Join(binDir, "claude")
 	if err := os.WriteFile(installed, []byte("#!/bin/sh\n"), 0755); err != nil {
 		t.Fatal(err)
@@ -1089,7 +1086,7 @@ func TestDetailPanelSaysWhetherTheProviderCLIIsInstalled(t *testing.T) {
 	scopePATH(t, binDir)
 
 	m := wideModel(testProfiles())
-	if view := m.View(); !strings.Contains(view, installed) {
+	if view := m.View(); !strings.Contains(view, "~/claude") {
 		t.Fatalf("detail panel does not say where the CLI is:\n%s", view)
 	}
 	m.cursor = 1
@@ -1113,7 +1110,11 @@ func TestResumePickerOffersTheRecordedSessions(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := wideModel(testProfiles())
 	m.cursor = 1
-	m.recent = recentTestSessions(t.TempDir())
+	// The footer drops its last hint when the folder is long, and a temp
+	// folder is as long as TMPDIR makes it: as a home it is always "~".
+	folder := t.TempDir()
+	t.Setenv("HOME", folder)
+	m.recent = recentTestSessions(folder)
 	m = press(t, m, "R")
 	if m.mode != tuiRecent {
 		t.Fatalf("mode = %v, want the resume picker", m.mode)

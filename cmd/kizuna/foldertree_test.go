@@ -94,8 +94,17 @@ func TestFolderTreeRootsAtHomeAndOpensToLaunchFolder(t *testing.T) {
 	}
 }
 
+// folderOutsideHome is a temp folder the code sees as outside home wherever
+// TMPDIR is: under the real home, the tree would root there and a path would be
+// written with "~".
+func folderOutsideHome(t *testing.T) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	return t.TempDir()
+}
+
 func TestFolderTreeOpensSetsAndSkipsFiles(t *testing.T) {
-	root := t.TempDir()
+	root := folderOutsideHome(t)
 	if err := os.MkdirAll(filepath.Join(root, "alpha", "beta"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +142,7 @@ func TestFolderTreeOpensSetsAndSkipsFiles(t *testing.T) {
 }
 
 func TestFolderTreeHiddenToggle(t *testing.T) {
-	root := t.TempDir()
+	root := folderOutsideHome(t)
 	for _, dir := range []string{".config", "visible"} {
 		if err := os.Mkdir(filepath.Join(root, dir), 0700); err != nil {
 			t.Fatal(err)
@@ -152,7 +161,7 @@ func TestFolderTreeHiddenToggle(t *testing.T) {
 }
 
 func TestFolderTreeCollapseKeepsTheCursorOnTheClosedFolder(t *testing.T) {
-	root := t.TempDir()
+	root := folderOutsideHome(t)
 	if err := os.MkdirAll(filepath.Join(root, "alpha", "beta"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +202,7 @@ func TestFolderTreeFrame(t *testing.T) {
 	if !fullHeightModal(tuiFolder) {
 		t.Fatal("the folder box does not fill the frame")
 	}
-	root := t.TempDir()
+	root := folderOutsideHome(t)
 	if err := os.Mkdir(filepath.Join(root, "alpha"), 0700); err != nil {
 		t.Fatal(err)
 	}
