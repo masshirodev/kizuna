@@ -87,7 +87,8 @@ profile's stored defaults. See [doc/running.md](doc/running.md#run).
   [doc/watchdog.md](doc/watchdog.md).
 - **Answers that reach the agent.** An agent asks you something in
   [Kumiko](https://kumiko.ink) and stops; you answer on your phone;
-  `kizuna kumiko` tells the session that asked. Optional. See
+  `kizuna kumiko` tells the session that asked. With `--share` it also shows
+  Kumiko what each agent is doing. Optional. See
   [doc/kumiko.md](doc/kumiko.md).
 - **Queues.** `kizuna queue run heavy --slots 2 -- yarn run check` waits for a
   slot before it runs, and `kizuna queue push origin main` pushes through the

@@ -119,3 +119,11 @@ README's table lists them); this file holds what cuts across them.
 - **`kizuna kumiko --watch` is the one long-running kizuna.** The watchdog stays a
   timer: two minutes late is fine for a deadline, and not for an answer somebody
   just gave. It ends when its own binary is replaced, so an update reaches it.
+- **What agents are doing leaves the machine only when asked (`--share`), and
+  never says what a step acts on** (`doc/kumiko.md`, "What your agents are
+  doing"; Kumiko's c5308). kizuna is public and its user's sessions are private,
+  so it is off by default and `--print` shows the exact picture first. A step is
+  sent as a kind and the agent's own description: a command, a path or an address
+  can hold a secret, and `peers`' one-line summary falls back to all three, so it
+  is not reused here. The picture is whole each time, so nothing has to remember
+  what the other side knows.

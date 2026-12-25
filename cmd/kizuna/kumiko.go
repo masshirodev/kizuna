@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -345,16 +347,22 @@ func newKumikoClient(address, tokenEnv string) (kumikoClient, error) {
 }
 
 func (c kumikoClient) get(ctx context.Context, path string, query url.Values, out any) error {
-	address := c.base + path
 	if len(query) > 0 {
-		address += "?" + query.Encode()
+		path += "?" + query.Encode()
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	return c.call(ctx, http.MethodGet, path, nil, out)
+}
+
+func (c kumikoClient) call(ctx context.Context, method, path string, body []byte, out any) error {
+	request, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	request.Header.Set("Authorization", "Bearer "+c.token)
 	request.Header.Set("Accept", "application/json")
+	if len(body) > 0 {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	response, err := c.http.Do(request)
 	if err != nil {
 		return fmt.Errorf("%s could not be reached: %w", c.base, errors.Unwrap(err))
@@ -701,10 +709,17 @@ func pauseFor(ctx context.Context, wait time.Duration) {
 	}
 }
 
-func kumikoServiceUnit(executable, path, configHome, envFile, address, tokenEnv string) string {
+func kumikoServiceUnit(executable, path, configHome, envFile, address, tokenEnv string, share bool, name string) string {
+	options := ""
+	if share {
+		options += " --share"
+	}
+	if name != "" {
+		options += fmt.Sprintf(` --name "%s"`, systemdEscape(name))
+	}
 	return fmt.Sprintf(`# Written by kizuna kumiko --install; kizuna kumiko --uninstall removes it.
 [Unit]
-Description=kizuna: tell an agent when its Kumiko request is answered
+Description=kizuna: this computer's agents and Kumiko
 Documentation=https://github.com/masshirodev/kizuna/blob/main/doc/kumiko.md
 
 [Service]
@@ -712,18 +727,21 @@ Type=simple
 Environment="PATH=%s"
 Environment="XDG_CONFIG_HOME=%s"
 EnvironmentFile=%s
-ExecStart="%s" kumiko --watch --url %s --token-env %s
+ExecStart="%s" kumiko --watch --url %s --token-env %s%s
 Restart=always
 RestartSec=15
 
 [Install]
 WantedBy=default.target
-`, systemdEscape(path), systemdEscape(configHome), systemdEscape(envFile), systemdEscape(executable), address, tokenEnv)
+`, systemdEscape(path), systemdEscape(configHome), systemdEscape(envFile), systemdEscape(executable), address, tokenEnv, options)
 }
 
-func installKumikoService(address, tokenEnv, envFile string, stdout io.Writer) error {
+func installKumikoService(address, tokenEnv, envFile string, share bool, name string, stdout io.Writer) error {
 	address, err := kumikoBase(address)
 	if err != nil {
+		return err
+	}
+	if _, err := computerName(name); err != nil {
 		return err
 	}
 	if envFile == "" {
@@ -743,7 +761,7 @@ func installKumikoService(address, tokenEnv, envFile string, stdout io.Writer) e
 	if err != nil {
 		return err
 	}
-	unit := kumikoServiceUnit(aiExecutable(), os.Getenv("PATH"), base, envFile, address, tokenEnv)
+	unit := kumikoServiceUnit(aiExecutable(), os.Getenv("PATH"), base, envFile, address, tokenEnv, share, name)
 	if err := writeFileAtomic(filepath.Join(dir, kumikoUnit+".service"), []byte(unit)); err != nil {
 		return err
 	}
@@ -755,6 +773,9 @@ func installKumikoService(address, tokenEnv, envFile string, stdout io.Writer) e
 		}
 	}
 	fmt.Fprintf(stdout, "installed %s.service in %s: it asks %s for new answers every %s\n", kumikoUnit, dir, address, kumikoInterval)
+	if share {
+		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing; kizuna kumiko --print says what that is")
+	}
 	fmt.Fprintf(stdout, "logs: journalctl --user -u %s.service\n", kumikoUnit)
 	return nil
 }
@@ -793,9 +814,14 @@ const kumikoUsage = `usage:
   kizuna kumiko --watch [options]    keep asking (the service runs this)
   kizuna kumiko --install --env-file <file> [options]
   kizuna kumiko --uninstall          the systemd user service
+  kizuna kumiko --print [--name <name>]
+                                     what --share would send, without sending it
 options:
   --url <address>       which Kumiko (default https://kumiko.ink)
-  --token-env <name>    the variable holding its API token (default KUMIKO_TOKEN)`
+  --token-env <name>    the variable holding its API token (default KUMIKO_TOKEN)
+  --share               with --watch or --install: also show Kumiko what the agents
+                        here are doing (the token then needs to write to agent)
+  --name <name>         what to call this computer there (default its host name)`
 
 func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
@@ -813,6 +839,11 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 	if err != nil {
 		return err
 	}
+	rest, name, _, err := takeValueFlag(rest, "--name")
+	if err != nil {
+		return err
+	}
+	rest, share := takeFlag(rest, "--share")
 	rest, asJSON := takeFlag(rest, "--json")
 	if len(rest) > 0 {
 		return errors.New(kumikoUsage)
@@ -830,8 +861,10 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 	switch args[0] {
 	case "--list":
 		return kumikoList(stdout, asJSON, time.Now())
+	case "--print":
+		return printLive(cfg, liveKumikoProbe(), name, stdout)
 	case "--install":
-		return installKumikoService(address, tokenEnv, envFile, stdout)
+		return installKumikoService(address, tokenEnv, envFile, share, name, stdout)
 	case "--uninstall":
 		return uninstallKumikoService(stdout)
 	case "--check":
@@ -851,13 +884,27 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		watchKumiko(ctx, executable, func() error {
-			// A profile added since the service started has agents too.
-			if current, err := loadConfig(configPath); err == nil {
-				cfg = current
+		// A profile added since the service started has agents too.
+		current := func() Config {
+			if fresh, err := loadConfig(configPath); err == nil {
+				return fresh
 			}
-			return kumikoRound(ctx, cfg, client, liveKumikoProbe(), stdout)
-		}, pauseFor, stdout)
+			return cfg
+		}
+		rounds := []func() error{func() error { return kumikoRound(ctx, current(), client, liveKumikoProbe(), stdout) }}
+		if share {
+			sharer, err := newLiveSharer(client, liveKumikoProbe(), name)
+			if err != nil {
+				return err
+			}
+			rounds = append(rounds, func() error { return sharer.round(ctx, current()) })
+		}
+		// Each on its own, so a Kumiko that refuses one still gets the other.
+		var watches sync.WaitGroup
+		for _, round := range rounds {
+			watches.Go(func() { watchKumiko(ctx, executable, round, pauseFor, stdout) })
+		}
+		watches.Wait()
 		return nil
 	}
 	return errors.New(kumikoUsage)

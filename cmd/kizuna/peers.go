@@ -48,8 +48,11 @@ type peer struct {
 	RepoRoot string `json:"repo_root,omitempty"`
 	Worktree bool   `json:"worktree,omitempty"`
 	Branch   string `json:"branch,omitempty"`
-	// State is "busy" or "idle" where the provider says so, empty otherwise.
-	State string `json:"state,omitempty"`
+	// State is "busy", "idle" or "waiting" where the provider says so, empty
+	// otherwise. A waiting one is stuck at a prompt in its own terminal, which
+	// Prompt names ("permission prompt").
+	State  string `json:"state,omitempty"`
+	Prompt string `json:"prompt,omitempty"`
 	// Queue is the kizuna queue the instance is waiting in or holding a slot
 	// of, through a `kizuna queue` command it started: "waiting push:x@main
 	// (1st)" or "running heavy" (queue.go). Empty when it is in none.
@@ -98,6 +101,7 @@ type peer struct {
 
 	lockDir     string
 	ranmaSocket string
+	activity    transcriptActivity
 	// leadRunning is whether Lead is still live; a worker whose lead has
 	// exited is nobody's to redirect to.
 	leadRunning bool
@@ -124,6 +128,7 @@ func collectPeers(cfg Config) []peer {
 				PID:       instance.pid,
 				Folder:    instance.folder,
 				State:     instance.session.status,
+				Prompt:    instance.session.prompt,
 				Session:   instance.session.id,
 				Title:     instance.session.title,
 				Name:      instance.session.name,
@@ -158,6 +163,7 @@ func collectPeers(cfg Config) []peer {
 				return checkout
 			})
 			p.LastTool, p.LastMessage = activity.lastTool, activity.lastMessage
+			p.activity = activity
 			if place.folder != "" {
 				p.Folder, p.FolderInferred = place.folder, place.inferred
 				if filepath.Clean(place.folder) != filepath.Clean(instance.folder) {

@@ -24,7 +24,7 @@ kizuna kumiko --uninstall
 ```
 
 The token needs to read asks and nothing else (the read half of the `agent`
-scope). kizuna takes it from the environment, or, as a service, from the file
+scope), unless you also share what your agents are doing, below. kizuna takes it from the environment, or, as a service, from the file
 `--env-file` names, and never writes it anywhere: the unit holds the variable's
 name. It is sent only over https, or to this machine, and a redirect is not
 followed.
@@ -102,7 +102,61 @@ restarts it some minutes later, and starting a process that often costs more tha
 keeping one. **It ends when its own binary is replaced**, and systemd starts the
 new one: an updated kizuna would otherwise leave the old one running for weeks.
 
+## What your agents are doing
+
+With `--share`, the same service also shows Kumiko the agents running on this
+computer, which is what its Agent page lists. **It is off unless you ask for
+it**, and `--print` writes exactly what would be sent, without sending it:
+
+```sh
+kizuna kumiko --print
+kizuna kumiko --install --env-file ~/.config/kumiko.env --share          # the token now needs to write to agent
+kizuna kumiko --install --env-file ~/.config/kumiko.env --share --name "Work machine"
+```
+
+Run `--install` again with your usual `--url` and `--token-env`: it writes the
+whole service anew.
+
+**What is sent**, for each agent:
+
+- its conversation's id and title, the provider, the profile's name, when it started
+- the repository's name and the branch, never a folder
+- what it is doing: working, idle, stuck at a prompt in its terminal (and which
+  kind), or only that it runs, for a provider that does not say
+- the kizuna queues it stands in, and its turn
+- its newest step, as a kind (`command`, `edit`, `read`, `web`, `agents`,
+  `message`, `tool`) and, for a command or an agent it started, the description
+  the agent wrote for it
+- the last line of the last thing it wrote
+- which agent started it, and which open asks are its own
+
+**What is never sent: a command, a file name, an address, or any output.** Those
+can hold a password. A command with no description is sent as "a command". The
+last line is the agent's own prose, so an agent that writes a secret in its
+report does send it.
+
+It is one whole picture of the computer each time (`PUT
+/api/agent/computers/{id}`), looked at every 15 seconds and sent when it changed,
+or once a minute when it did not. So a repeat does no harm, an agent missing from
+it is one whose terminal closed, and a minute of silence is how Kumiko tells a
+quiet agent from a computer that is off. A look costs under a second of one core
+with nine agents running.
+
+The computer goes by a random id kept in `~/.config/kizuna/kumiko-computer.json`,
+since a host name can change and two computers can share one. Copying that file to
+another computer would make the two take turns ending each other's agents.
+
+When Claude Code does not answer a look, its agents are sent as they were last
+seen. Leaving them out would say they had closed.
+
+It runs beside the answers and not inside their round, so a Kumiko too old to
+know this address, or a token that may only read, still gets answers delivered.
+
 ## Not done
+
+- **An agent waiting on something it started itself** (a shell in the
+  background, outside a kizuna queue) reads as idle: Claude Code says so, and
+  nothing in its transcript is dependable enough to say otherwise.
 
 - **An agent that does not say it is idle is not woken** (Codex, OpenCode,
   Antigravity). The notice waits in its inbox until it looks.
