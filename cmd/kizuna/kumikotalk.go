@@ -90,6 +90,7 @@ type talkOrigin struct {
 var (
 	// Most of a transcript is records of another type, told by how they start.
 	talkOtherRecord = regexp.MustCompile(`^\{"type":"([a-z-]+)"`)
+	talkPicture     = regexp.MustCompile(` ?\[Image #\d+\]`)
 	// renderMessages, read back. The body ends at the first closing rule.
 	talkMessage = regexp.MustCompile(`(?s)kizuna: message from (.+?)(?:, working in [^\n]*)?, sent [^\n]*\n[^\n]*\n──── message ─+\n(.*?)\n──── end of message ─+`)
 )
@@ -175,6 +176,15 @@ func promptTalk(at time.Time, origin *talkOrigin, content json.RawMessage) []tal
 	text, pictures := blockText(content)
 	switch {
 	case origin.Kind == "human":
+		// A line kizuna typed at an idle agent's prompt, which Claude Code can't
+		// tell from the user's own typing.
+		if strings.HasPrefix(text, watchdogLinePrefix) || strings.HasPrefix(text, "[kizuna] ") {
+			return nil
+		}
+		if pictures > 0 {
+			// Where each stood in the text. They are counted instead.
+			text = talkPicture.ReplaceAllString(text, "")
+		}
 		entry := saidBy(talkOwner, at, text)
 		entry.Pictures = pictures
 		if entry.Text == "" && pictures == 0 {

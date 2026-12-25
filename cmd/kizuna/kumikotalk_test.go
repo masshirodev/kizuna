@@ -73,10 +73,11 @@ func TestOnlyAPromptMarkedAsTheUsersIsTheirs(t *testing.T) {
 		{From: "ultra/run-1", FromFolder: "/srv/kumiko", Sent: talkAt, Text: "I merged your branch.\n\nPull first."},
 		{From: "a shell outside any agent", Sent: talkAt, Text: "Hello"},
 		{From: kumikoSender, Kind: messageAnswer, Sent: talkAt, Text: "Answered: ar_1"},
+		{From: kumikoSender, Kind: messageWritten, Sent: talkAt, Text: writtenNotice([]string{"am_1"})},
 	})
 	got := wholeTalk(t, transcriptOf(t,
 		prompt(t, human, "Start with the desktop."),
-		prompt(t, human, []any{words("the nav is on top of it"), map[string]any{"type": "image"}}),
+		prompt(t, human, []any{words("the nav [Image #1] is on top of it[Image #2]"), map[string]any{"type": "image"}}),
 		said(t, map[string]any{"type": "attachment", "attachment": map[string]any{"type": "queued_command", "prompt": "and the phone", "origin": human}}),
 		prompt(t, map[string]any{"kind": "plugin", "name": "kizuna-inbox"}, inbox),
 		said(t, map[string]any{"type": "attachment", "attachment": map[string]any{"type": "hook_additional_context", "content": []string{inbox}}}),
@@ -89,6 +90,11 @@ func TestOnlyAPromptMarkedAsTheUsersIsTheirs(t *testing.T) {
 		said(t, map[string]any{"type": "user", "isCompactSummary": true, "origin": human, "message": map[string]any{"content": "a summary"}}),
 		said(t, map[string]any{"type": "user", "isSidechain": true, "origin": human, "message": map[string]any{"content": "to a subagent"}}),
 		prompt(t, human, "  "),
+		// Typed at the prompt by kizuna, which Claude Code takes for the user.
+		prompt(t, human, nudgeText(message{From: "ultra/run-1"})),
+		prompt(t, human, nudgeText(message{Kind: messageAnswer})),
+		prompt(t, human, nudgeText(message{Kind: messageWritten})),
+		prompt(t, human, watchdogLine(watchdogEntry{Text: "carry on", Max: 4}, talkAt)),
 		"not json at all",
 	))
 	at := talkAt.UnixMilli()
@@ -234,6 +240,10 @@ func (k *keepsTalk) sharer(t *testing.T, peers []peer) *liveSharer {
 	t.Helper()
 	isolatePeers(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"messages":[]}`)
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		if r.Method == http.MethodPut {
 			_ = json.NewEncoder(w).Encode(map[string]any{"conversations": k.at})
@@ -272,7 +282,7 @@ func TestAConversationIsSentOnceFromWhereKumikoLeftOff(t *testing.T) {
 	kumiko := &keepsTalk{at: map[string]int64{"s1": int64(len(lines[0]) + 1)}}
 	sharer := kumiko.sharer(t, []peer{p, unknown, {ID: "code/run-3", Provider: "opencode"}})
 	for range 2 {
-		if err := sharer.round(context.Background(), Config{}); err != nil {
+		if err := sharer.round(context.Background(), Config{}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -286,12 +296,12 @@ func TestAKumikoThatDoesNotMoveIsNotAskedForever(t *testing.T) {
 	p := claudePeer("run-1", "s1", "busy")
 	p.activity.path = transcriptOf(t, prompt(t, human, "one"))
 	kumiko := &keepsTalk{at: map[string]int64{"s1": 0}, stuck: true}
-	if err := kumiko.sharer(t, []peer{p}).round(context.Background(), Config{}); err != nil || len(kumiko.batches) != 1 {
+	if err := kumiko.sharer(t, []peer{p}).round(context.Background(), Config{}, io.Discard); err != nil || len(kumiko.batches) != 1 {
 		t.Fatalf("%d batches (%v)", len(kumiko.batches), err)
 	}
 	// One that knows no conversations is sent none.
 	older := &keepsTalk{}
-	if err := older.sharer(t, []peer{p}).round(context.Background(), Config{}); err != nil || older.batches != nil {
+	if err := older.sharer(t, []peer{p}).round(context.Background(), Config{}, io.Discard); err != nil || older.batches != nil {
 		t.Fatalf("an older Kumiko was sent %+v (%v)", older.batches, err)
 	}
 }
@@ -319,10 +329,13 @@ func TestConversationsArePrintedWhole(t *testing.T) {
 		return whole
 	}
 	all := printed(kumikoShare{conversations: true, name: "here"})
+	if !all.Talks || !all.Delivers {
+		t.Fatal("the picture does not say what this computer does")
+	}
 	if all.Name != "here" || len(all.Sessions) != 2 || len(all.Conversations) != 1 || len(all.Conversations[0].Entries) != talkBatchEntries+1 {
 		t.Fatalf("printed %d sessions and %d conversations", len(all.Sessions), len(all.Conversations))
 	}
-	if less := printed(kumikoShare{}); less.Conversations != nil {
+	if less := printed(kumikoShare{}); less.Conversations != nil || less.Talks {
 		t.Fatal("printed what was said without being asked to")
 	}
 }

@@ -255,6 +255,8 @@ The same hook notes one thing about the tool call it follows: an ask the session
 just posted to Kumiko, so that `kizuna kumiko` can tell it when the ask is
 answered ([kumiko.md](kumiko.md)). That notice arrives in this inbox too, marked
 `"kind": "answer"`, and is worded as news rather than as a message from an agent.
+`"kind": "written"` is the third of these: the user wrote to the session in Kumiko.
+Neither carries what the user said, only where to read it.
 
 ## `kizuna watchdog`
 

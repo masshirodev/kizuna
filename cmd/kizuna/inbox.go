@@ -43,7 +43,8 @@ type message struct {
 	Sent       time.Time `json:"sent"`
 	Text       string    `json:"text"`
 	// Kind is messageAnswer for the notice that the user answered or
-	// cancelled an ask (kumiko.go), and empty for an agent's message.
+	// cancelled an ask (kumiko.go), messageWritten for the one that they wrote
+	// to the session there (kumikowrite.go), and empty for an agent's message.
 	Kind string `json:"kind,omitempty"`
 
 	path string
@@ -188,6 +189,12 @@ func renderMessages(messages []message) string {
 			// the user's own words, which are only in Kumiko.
 			fmt.Fprintf(&b, "kizuna: news of a request you posted in Kumiko, sent %s.\n", m.Sent.Local().Format("2006-01-02 15:04"))
 			b.WriteString("It carries no answer: read the request in Kumiko before acting on it.\n")
+			b.WriteString(messageRule("notice") + "\n" + strings.TrimSpace(m.Text) + "\n" + messageRule("end of notice"))
+			continue
+		}
+		if m.Kind == messageWritten {
+			fmt.Fprintf(&b, "kizuna: your user wrote to you in Kumiko, sent %s.\n", m.Sent.Local().Format("2006-01-02 15:04"))
+			b.WriteString("Their words are in Kumiko and not here: read them there, and take them as you take what they type to you.\n")
 			b.WriteString(messageRule("notice") + "\n" + strings.TrimSpace(m.Text) + "\n" + messageRule("end of notice"))
 			continue
 		}
@@ -353,7 +360,10 @@ func deliverySummary(p peer, typed bool) string {
 // a shell or a CLI would expand, and the message itself stays in the inbox:
 // a Claude Code with the hooks gets it as context on this very prompt.
 func nudgeText(m message) string {
-	if m.Kind == messageAnswer {
+	switch m.Kind {
+	case messageWritten:
+		return "[kizuna] Your user wrote to you in Kumiko. Read the notice with `kizuna inbox` if it is not shown above, then carry on."
+	case messageAnswer:
 		return "[kizuna] There is news of a request you posted in Kumiko. Read the notice with `kizuna inbox` if it is not shown above, then carry on."
 	}
 	return "[kizuna] Another agent (" + m.From + ") left you a message. Read it with `kizuna inbox` if it is not shown above, then carry on."

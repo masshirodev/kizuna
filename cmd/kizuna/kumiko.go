@@ -100,6 +100,8 @@ type kumikoState struct {
 	// Cursor is Kumiko's own bookmark: the answers before it were seen.
 	Cursor string               `json:"cursor,omitempty"`
 	Asks   map[string]kumikoAsk `json:"asks"`
+	// Told is each message the user wrote that its session was told about.
+	Told map[string]kumikoTold `json:"told,omitempty"`
 }
 
 func kumikoDir() (string, error) {
@@ -785,9 +787,9 @@ func installKumikoService(address, tokenEnv, envFile string, share kumikoShare, 
 	fmt.Fprintf(stdout, "installed %s.service in %s: it asks %s for new answers every %s\n", kumikoUnit, dir, address, kumikoInterval)
 	switch {
 	case share.conversations:
-		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing, and what you and they write; kizuna kumiko --print --conversations says what that is")
+		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing, and what you and they write, and brings them what you write there; kizuna kumiko --print --conversations says what that is")
 	case share.agents:
-		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing; kizuna kumiko --print says what that is")
+		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing, and brings them what you write there; kizuna kumiko --print says what that is")
 	}
 	fmt.Fprintf(stdout, "logs: journalctl --user -u %s.service\n", kumikoUnit)
 	return nil
@@ -833,7 +835,8 @@ options:
   --url <address>       which Kumiko (default https://kumiko.ink)
   --token-env <name>    the variable holding its API token (default KUMIKO_TOKEN)
   --share               with --watch or --install: also show Kumiko what the agents
-                        here are doing (the token then needs to write to agent)
+                        here are doing, and bring them what you write to them
+                        there (the token then needs to write to agent)
   --conversations       --share, and also what you and the agents write
   --name <name>         what to call this computer there (default its host name)`
 
@@ -913,7 +916,7 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 			if err != nil {
 				return err
 			}
-			rounds = append(rounds, func() error { return sharer.round(ctx, current()) })
+			rounds = append(rounds, func() error { return sharer.round(ctx, current(), stdout) })
 		}
 		// Each on its own, so a Kumiko that refuses one still gets the other.
 		var watches sync.WaitGroup

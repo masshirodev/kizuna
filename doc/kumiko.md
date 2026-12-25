@@ -192,6 +192,38 @@ and 4 MB of conversation.
 
 A Kumiko that does not know conversations is sent none.
 
+## What you write to them
+
+With `--share` on, what you write to a session in Kumiko reaches it. Every look also
+reads `GET /api/agent/computers/<id>/messages`, which names the messages nobody has
+read, and the session each is for gets a notice:
+
+```
+kizuna: your user wrote to you in Kumiko, sent 2026-12-24 18:00.
+Their words are in Kumiko and not here: read them there, and take them as you take what they type to you.
+──── notice ────────────────────────────────────────────────
+Written: am_0123456789abcdef0123.
+Read it with postAgentMessagesByIdRead, id am_0123456789abcdef0123.
+──── end of notice ─────────────────────────────────────────
+```
+
+**The words never pass through this machine's files**, for the reason an answer does
+not: an agent does what its user says, and any process of yours can write to an inbox.
+Kumiko takes a message only from you, signed in, and never from a token, so an agent
+can't write one to another agent as you. Kumiko's list does not have the words either.
+
+A working session reads the notice at its next step, and an idle one is woken, both as
+with an answer. A session stuck at a prompt in its terminal gets the notice and no
+typing: a keystroke there could answer the prompt. Kumiko does not offer to write to it
+until it is out.
+
+Reading a message is what marks it delivered, so a notice is no promise. An idle session
+that has not read one 10 minutes after it was told is told again, three times at most.
+A message for a session that is not running waits in Kumiko.
+
+**What kizuna types is never sent as yours.** To Claude Code a nudge typed at an idle
+agent's prompt is typed by you, so `--conversations` leaves out the lines kizuna types.
+
 ## Not done
 
 - **Only Claude Code's conversations.** Codex, OpenCode and Antigravity keep theirs in

@@ -21,6 +21,10 @@ type takesPictures struct {
 	status   int
 	paths    []string
 	pictures []sharedComputer
+	// written is what waits for the sessions, or nothing for a Kumiko that does
+	// not know of it, and reads how often it was asked.
+	written *[]kumikoWritten
+	reads   int
 }
 
 func (k *takesPictures) sharer(t *testing.T, peers *[]peer, now *time.Time) *liveSharer {
@@ -28,6 +32,14 @@ func (k *takesPictures) sharer(t *testing.T, peers *[]peer, now *time.Time) *liv
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if k.status != 0 {
 			w.WriteHeader(k.status)
+			return
+		}
+		if r.Method == http.MethodGet {
+			if k.reads++; k.written == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"messages": *k.written})
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -66,7 +78,7 @@ func TestThePictureIsSentWhenItChangesAndOnceAMinute(t *testing.T) {
 	round := func(after time.Duration, want int) {
 		t.Helper()
 		now = now.Add(after)
-		if err := sharer.round(context.Background(), Config{}); err != nil {
+		if err := sharer.round(context.Background(), Config{}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		if len(kumiko.pictures) != want {
@@ -99,15 +111,15 @@ func TestAPictureThatWasRefusedIsSentAgain(t *testing.T) {
 	now := kumikoNow
 	peers := []peer{claudePeer("run-1", "s1", "busy")}
 	sharer := kumiko.sharer(t, &peers, &now)
-	if err := sharer.round(context.Background(), Config{}); err == nil || !strings.Contains(err.Error(), "older than --share") {
+	if err := sharer.round(context.Background(), Config{}, io.Discard); err == nil || !strings.Contains(err.Error(), "older than --share") {
 		t.Fatalf("error = %v", err)
 	}
 	kumiko.status = http.StatusForbidden
-	if err := sharer.round(context.Background(), Config{}); err == nil || !strings.Contains(err.Error(), "agent scope") {
+	if err := sharer.round(context.Background(), Config{}, io.Discard); err == nil || !strings.Contains(err.Error(), "agent scope") {
 		t.Fatalf("error = %v", err)
 	}
 	kumiko.status = 0
-	if err := sharer.round(context.Background(), Config{}); err != nil || len(kumiko.pictures) != 1 {
+	if err := sharer.round(context.Background(), Config{}, io.Discard); err != nil || len(kumiko.pictures) != 1 {
 		t.Fatalf("%d pictures (%v)", len(kumiko.pictures), err)
 	}
 }

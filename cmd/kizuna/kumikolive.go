@@ -104,6 +104,11 @@ type sharedSession struct {
 type sharedComputer struct {
 	Name     string          `json:"name"`
 	Sessions []sharedSession `json:"sessions"`
+	// Talks says that what is said in them is sent too, and Delivers that what
+	// the user writes there reaches them (kumikowrite.go). Kumiko offers
+	// neither for a computer that does not say so.
+	Talks    bool `json:"talks,omitempty"`
+	Delivers bool `json:"delivers,omitempty"`
 }
 
 // newestStep reads the newest tool call in one assistant entry as a step. Only
@@ -248,7 +253,7 @@ func describeLive(p peer, asks []string) sharedSession {
 	// The picture is compared with the last one, so it needs one order.
 	sort.Strings(asks)
 	session := sharedSession{
-		Key:      p.Session,
+		Key:      liveKey(p),
 		Title:    liveLine(p.Title, liveTitleRunes),
 		Goal:     p.Goal,
 		Provider: p.Provider,
@@ -259,9 +264,6 @@ func describeLive(p peer, asks []string) sharedSession {
 		Said:     p.activity.lastLine,
 		Headless: p.Headless,
 		Asks:     asks,
-	}
-	if session.Key == "" {
-		session.Key = p.ID
 	}
 	if !p.Started.IsZero() {
 		session.Started = p.Started.UnixMilli()
@@ -304,7 +306,7 @@ type liveSharer struct {
 
 // look describes every agent running here.
 func (s *liveSharer) look(peers []peer, asks map[string]kumikoAsk) sharedComputer {
-	computer := sharedComputer{Name: s.name, Sessions: []sharedSession{}}
+	computer := sharedComputer{Name: s.name, Sessions: []sharedSession{}, Talks: s.conversations, Delivers: true}
 	seen := map[string]sharedSession{}
 	own := map[string][]string{}
 	for id, ask := range asks {
@@ -338,8 +340,9 @@ func (s *liveSharer) look(peers []peer, asks map[string]kumikoAsk) sharedCompute
 }
 
 // round sends the picture when it changed, and once a minute when it did not,
-// then what was said since the last one.
-func (s *liveSharer) round(ctx context.Context, cfg Config) error {
+// then what was said since the last one, and tells the sessions what waits for
+// them there.
+func (s *liveSharer) round(ctx context.Context, cfg Config, stdout io.Writer) error {
 	state, err := readKumikoState()
 	if err != nil {
 		return err
@@ -348,8 +351,8 @@ func (s *liveSharer) round(ctx context.Context, cfg Config) error {
 	if err := s.sendPicture(ctx, s.look(peers, state.Asks)); err != nil {
 		return err
 	}
-	if !s.conversations {
-		return nil
+	if err := s.tellWritten(ctx, peers, stdout); err != nil || !s.conversations {
+		return err
 	}
 	return s.sendTalk(ctx, peers)
 }
@@ -434,7 +437,7 @@ func printLive(cfg Config, probe kumikoProbe, share kumikoShare, stdout io.Write
 	printed := struct {
 		sharedComputer
 		Conversations []talkBatch `json:"conversations,omitempty"`
-	}{sharedComputer: (&liveSharer{name: name}).look(peers, state.Asks)}
+	}{sharedComputer: (&liveSharer{name: name, conversations: share.conversations}).look(peers, state.Asks)}
 	if share.conversations {
 		printed.Conversations = allTalk(peers)
 	}
