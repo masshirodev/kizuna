@@ -127,3 +127,10 @@ README's table lists them); this file holds what cuts across them.
   can hold a secret, and `peers`' one-line summary falls back to all three, so it
   is not reused here. The picture is whole each time, so nothing has to remember
   what the other side knows.
+- **What was said is a second thing to ask for (`--conversations`), and only a prompt
+  marked as the user's is sent as the user's** (`doc/kumiko.md`, "What you and they
+  write"; Kumiko's c5309). A message from another agent reaches a transcript in the
+  user's place, so a guess from its shape would one day put an agent's words in the
+  user's mouth: anything not marked is left out instead. Kumiko holds the place it
+  has read to and takes only the batch that starts there, so kizuna keeps no state of
+  its own that could disagree.
