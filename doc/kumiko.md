@@ -128,7 +128,8 @@ whole service anew.
 - its newest step, as a kind (`command`, `edit`, `read`, `web`, `agents`,
   `message`, `tool`) and, for a command or an agent it started, the description
   the agent wrote for it
-- the last line of the last thing it wrote
+- how the last thing it wrote ends: its last line, or the last sentences of a
+  long one
 - which agent started it, and which open asks are its own
 
 **What is never sent: a command, a file name, an address, or any output.** Those

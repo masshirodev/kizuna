@@ -234,6 +234,21 @@ func TestTheLastLineOfAReportIsReadWithoutItsMarks(t *testing.T) {
 	}
 }
 
+func TestALongLineKeepsItsEnd(t *testing.T) {
+	filler := strings.Repeat("Some more of it. ", 12)
+	for text, want := range map[string]string{
+		"Short.":                           "Short.",
+		filler + "Not checked: the phone.": strings.Repeat("Some more of it. ", 2) + "Not checked: the phone.",
+		"It said \"done.\" " + strings.Repeat("é", 50): strings.Repeat("é", 50),
+		strings.Repeat("word ", 30) + "end":            "…" + strings.Repeat("word ", 11) + "end",
+		strings.Repeat("x", 90):                        "…" + strings.Repeat("x", 59),
+	} {
+		if got := lineEnd(text, 60); got != want {
+			t.Errorf("%q ends %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestSharingIsAskedForAndCanBeReadFirst(t *testing.T) {
 	root := isolatePeers(t)
 	original := systemctlUser

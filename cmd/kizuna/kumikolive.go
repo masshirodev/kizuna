@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // What the agents on this computer are doing, for Kumiko's Agent page. The
@@ -172,11 +173,32 @@ func newestLastLine(content json.RawMessage) string {
 		lines := strings.Split(items[index].Text, "\n")
 		for line := len(lines) - 1; line >= 0; line-- {
 			if text := plainLine(lines[line]); text != "" {
-				return capRunes(text, liveTextRunes)
+				return lineEnd(text, liveTextRunes)
 			}
 		}
 	}
 	return ""
+}
+
+var sentenceStart = regexp.MustCompile(`[.!?][)"'”’]*\s+`)
+
+// lineEnd is as many of a line's last sentences as fit, since its end is what is
+// asked for. When not even one does, it is the last words after an ellipsis.
+func lineEnd(text string, limit int) string {
+	if utf8.RuneCountInString(text) <= limit {
+		return text
+	}
+	for _, at := range sentenceStart.FindAllStringIndex(text, -1) {
+		if rest := text[at[1]:]; rest != "" && utf8.RuneCountInString(rest) <= limit {
+			return rest
+		}
+	}
+	runes := []rune(text)
+	rest := string(runes[len(runes)-limit+1:])
+	if _, words, cut := strings.Cut(rest, " "); cut && words != "" {
+		rest = words
+	}
+	return "…" + rest
 }
 
 var (
