@@ -62,6 +62,9 @@ type peer struct {
 	Headless bool   `json:"headless,omitempty"`
 	Session  string `json:"session,omitempty"`
 	Title    string `json:"title,omitempty"`
+	// Goal is the one line the agent wrote about what it is working for
+	// (goal.go), empty until it does.
+	Goal string `json:"goal,omitempty"`
 	// LastTool and LastMessage are what the agent is doing: its newest tool
 	// call in a line (`Bash: Run the tests`) and the newest text it wrote,
 	// capped. Read off a Claude session's transcript; empty for providers
@@ -143,6 +146,7 @@ func collectPeers(cfg Config) []peer {
 			if delivery == "hooks" && modAlive(instance.lockDir, time.Now()) {
 				p.Delivery = "mod"
 			}
+			p.Goal = readGoal(instance.lockDir, p.Session)
 			meta := readInstanceMeta(instance.lockDir)
 			p.Pane, p.ranmaSocket = meta.RanmaPane, meta.RanmaSocket
 			p.Lead = meta.Lead

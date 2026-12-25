@@ -119,7 +119,8 @@ whole service anew.
 
 **What is sent**, for each agent:
 
-- its conversation's id and title, the provider, the profile's name, when it started
+- its conversation's id and title, its goal if it wrote one (`kizuna goal`), the
+  provider, the profile's name, when it started
 - the repository's name and the branch, never a folder
 - what it is doing: working, idle, stuck at a prompt in its terminal (and which
   kind), or only that it runs, for a provider that does not say

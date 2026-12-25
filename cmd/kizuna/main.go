@@ -276,6 +276,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return inboxCommand(cfg, args[1:], os.Stdin, stdout)
 	case "watchdog":
 		return watchdogCommand(cfg, args[1:], stdout)
+	case "goal":
+		return goalCommand(cfg, args[1:], stdout)
 	case "kumiko":
 		return kumikoCommand(cfg, configPath, args[1:], stdout)
 	case "queue":
@@ -1280,6 +1282,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  kizuna send [--type|--no-type] <id> [text]  leave a running agent a message (text from stdin if left out)")
 	fmt.Fprintln(w, "  kizuna inbox [--peek] [id]                  read this agent's messages")
 	fmt.Fprintln(w, "  kizuna watchdog <id|self> --idle 30m [text] nudge an agent left idle past a deadline (--off, --list, --install)")
+	fmt.Fprintln(w, "  kizuna goal \"<one line>\"                   say what this agent is working for, for peers and Kumiko")
 	fmt.Fprintln(w, "  kizuna kumiko --list                        requests agents posted in Kumiko (--install tells them when one is answered)")
 	fmt.Fprintln(w, "  kizuna queue run <name> [--slots N] -- <cmd> wait for a slot in a named queue, then run (ls lists them)")
 	fmt.Fprintln(w, "  kizuna queue push <remote> <branch>         push through that branch's queue: fetch, rebase, push")

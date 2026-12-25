@@ -158,10 +158,11 @@ func TestTheAsksAndTheLeadAreNamed(t *testing.T) {
 func TestDescribeLiveSaysWhatTheAgentIsDoing(t *testing.T) {
 	at := time.UnixMilli(1798150000000)
 	p := claudePeer("run-1", "s1", "idle")
+	p.Goal = "Forms in a step"
 	p.Started, p.Queue = at, "waiting push:kumiko@main (2nd); running heavy; waiting odd"
 	p.activity = transcriptActivity{lastAt: at, lastLine: "Next: the phone page", step: liveStep{Kind: "edit"}}
 	idle := describeLive(p, nil)
-	if idle.Activity != "idle" || idle.Stopped != at.UnixMilli() || idle.Started != at.UnixMilli() || idle.Said != "Next: the phone page" || idle.Step.Kind != "edit" {
+	if idle.Activity != "idle" || idle.Stopped != at.UnixMilli() || idle.Started != at.UnixMilli() || idle.Said != "Next: the phone page" || idle.Goal != p.Goal || idle.Step.Kind != "edit" {
 		t.Fatalf("idle = %+v", idle)
 	}
 	if want := []liveQueue{{Name: "push:kumiko@main", Place: 2}, {Name: "heavy"}}; !reflect.DeepEqual(idle.Queue, want) {

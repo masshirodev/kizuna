@@ -73,6 +73,7 @@ type sharedSession struct {
 	// provider that names none.
 	Key      string `json:"key"`
 	Title    string `json:"title"`
+	Goal     string `json:"goal,omitempty"`
 	Provider string `json:"provider"`
 	Account  string `json:"account"`
 	Repo     string `json:"repo,omitempty"`
@@ -227,6 +228,7 @@ func describeLive(p peer, asks []string) sharedSession {
 	session := sharedSession{
 		Key:      p.Session,
 		Title:    liveLine(p.Title, liveTitleRunes),
+		Goal:     p.Goal,
 		Provider: p.Provider,
 		Account:  p.Profile,
 		Repo:     p.Repo,

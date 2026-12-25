@@ -122,6 +122,17 @@ var messagingTools = []map[string]any{
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{
+		"name":        "set_goal",
+		"description": "Say in one line what you are working for, in the user's words and about the outcome: \"Move dashboards to their own tables\", not \"Working on card 4812\". list_peers shows it to other agents, and Kumiko's Agent page shows it to the user, who has several of you open and has to tell you apart. Set it once you know what the work is, and again when the work changes. It is gone when the session ends.",
+		"inputSchema": map[string]any{
+			"type":     "object",
+			"required": []string{"goal"},
+			"properties": map[string]any{
+				"goal": map[string]any{"type": "string", "description": "One line, at most 160 characters. Empty takes it away."},
+			},
+		},
+	},
+	{
 		"name":        "list_queues",
 		"description": "List kizuna's queues that somebody is in: each queue's slots and, in arrival order, who holds a slot and who waits (pid, folder, command, since). To wait in one, run `kizuna queue run <name> -- <command>` or `kizuna queue push <remote> <branch>` in a shell: a slot is held by a running command, never across tool calls. Run those in the background: a foreground tool call can time out mid-wait and drop out of the line.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
@@ -175,7 +186,7 @@ func handleMCPRequest(cfg Config, request rpcRequest) (any, *rpcError) {
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": appName, "version": currentBuild().short()},
-			"instructions":    "kizuna's directory of the agents running on this machine. list_peers shows who is working where; send_message hands work to the agent already in a checkout instead of opening a parallel worktree, and to a lead rather than to the workers it launched; read_inbox reads what others sent you; search_sessions finds past conversations, in any account, by what was said in them; watchdog_arm has you nudged if you sit idle past a deadline, for a wait that might never end.",
+			"instructions":    "kizuna's directory of the agents running on this machine. list_peers shows who is working where; send_message hands work to the agent already in a checkout instead of opening a parallel worktree, and to a lead rather than to the workers it launched; read_inbox reads what others sent you; set_goal says in one line what you are working for; search_sessions finds past conversations, in any account, by what was said in them; watchdog_arm has you nudged if you sit idle past a deadline, for a wait that might never end.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -232,6 +243,8 @@ func callMessagingTool(cfg Config, name string, arguments map[string]string) (st
 		return result.Summary, nil
 	case "search_sessions":
 		return searchSessionsTool(cfg, arguments)
+	case "set_goal":
+		return setGoal(cfg, arguments["goal"])
 	case "watchdog_arm":
 		arm := watchdogArm{target: arguments["target"], text: arguments["text"], max: watchdogDefaultMax}
 		idle, err := time.ParseDuration(arguments["idle"])
