@@ -296,12 +296,15 @@ type liveSharer struct {
 	last map[string]sharedSession
 	sent []byte
 	at   time.Time
+	// conversations sends what was said too, and talked is how far into each
+	// session's transcript Kumiko says it has it.
+	conversations bool
+	talked        map[string]int64
 }
 
 // look describes every agent running here.
-func (s *liveSharer) look(cfg Config, asks map[string]kumikoAsk) sharedComputer {
+func (s *liveSharer) look(peers []peer, asks map[string]kumikoAsk) sharedComputer {
 	computer := sharedComputer{Name: s.name, Sessions: []sharedSession{}}
-	peers := s.probe.peers(cfg)
 	seen := map[string]sharedSession{}
 	own := map[string][]string{}
 	for id, ask := range asks {
@@ -334,13 +337,25 @@ func (s *liveSharer) look(cfg Config, asks map[string]kumikoAsk) sharedComputer 
 	return computer
 }
 
-// round sends the picture when it changed, and once a minute when it did not.
+// round sends the picture when it changed, and once a minute when it did not,
+// then what was said since the last one.
 func (s *liveSharer) round(ctx context.Context, cfg Config) error {
 	state, err := readKumikoState()
 	if err != nil {
 		return err
 	}
-	picture, err := json.Marshal(s.look(cfg, state.Asks))
+	peers := s.probe.peers(cfg)
+	if err := s.sendPicture(ctx, s.look(peers, state.Asks)); err != nil {
+		return err
+	}
+	if !s.conversations {
+		return nil
+	}
+	return s.sendTalk(ctx, peers)
+}
+
+func (s *liveSharer) sendPicture(ctx context.Context, computer sharedComputer) error {
+	picture, err := json.Marshal(computer)
 	if err != nil {
 		return err
 	}
@@ -348,7 +363,11 @@ func (s *liveSharer) round(ctx context.Context, cfg Config) error {
 	if string(picture) == string(s.sent) && now.Sub(s.at) < kumikoAlive {
 		return nil
 	}
-	var reply struct{}
+	// A Kumiko older than conversations does not answer how far it has each, and
+	// is sent none.
+	var reply struct {
+		Conversations map[string]int64 `json:"conversations"`
+	}
 	err = s.client.call(ctx, http.MethodPut, "/api/agent/computers/"+url.PathEscape(s.computer), picture, &reply)
 	var refused kumikoStatusError
 	if errors.As(err, &refused) && refused.status == http.StatusNotFound {
@@ -357,7 +376,7 @@ func (s *liveSharer) round(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	s.sent, s.at = picture, now
+	s.sent, s.at, s.talked = picture, now, reply.Conversations
 	return nil
 }
 
@@ -388,29 +407,38 @@ func kumikoComputer() (string, error) {
 	return id, err
 }
 
-func newLiveSharer(client kumikoClient, probe kumikoProbe, name string) (*liveSharer, error) {
+func newLiveSharer(client kumikoClient, probe kumikoProbe, share kumikoShare) (*liveSharer, error) {
 	computer, err := kumikoComputer()
 	if err != nil {
 		return nil, err
 	}
-	if name, err = computerName(name); err != nil {
+	name, err := computerName(share.name)
+	if err != nil {
 		return nil, err
 	}
-	return &liveSharer{client: client, probe: probe, computer: computer, name: name}, nil
+	return &liveSharer{client: client, probe: probe, computer: computer, name: name, conversations: share.conversations}, nil
 }
 
 // printLive writes the picture instead of sending it, so somebody can read
 // exactly what leaves the machine before turning it on.
-func printLive(cfg Config, probe kumikoProbe, name string, stdout io.Writer) error {
+func printLive(cfg Config, probe kumikoProbe, share kumikoShare, stdout io.Writer) error {
 	state, err := readKumikoState()
 	if err != nil {
 		return err
 	}
-	if name, err = computerName(name); err != nil {
+	name, err := computerName(share.name)
+	if err != nil {
 		return err
 	}
-	sharer := &liveSharer{probe: probe, name: name}
-	data, err := json.MarshalIndent(sharer.look(cfg, state.Asks), "", "  ")
+	peers := probe.peers(cfg)
+	printed := struct {
+		sharedComputer
+		Conversations []talkBatch `json:"conversations,omitempty"`
+	}{sharedComputer: (&liveSharer{name: name}).look(peers, state.Asks)}
+	if share.conversations {
+		printed.Conversations = allTalk(peers)
+	}
+	data, err := json.MarshalIndent(printed, "", "  ")
 	if err != nil {
 		return err
 	}

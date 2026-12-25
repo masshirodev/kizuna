@@ -200,6 +200,7 @@ func instanceWorkPlace(profile Profile, instance profileInstance, lookup func(st
 	if profile.Provider == "claude" {
 		if path := liveClaudeTranscript(profile, instance.session.id); path != "" {
 			activity := readTranscriptActivity(path)
+			activity.path = path
 			cwd := activity.cwd
 			if cwd == "" {
 				cwd = instance.folder

@@ -709,13 +709,23 @@ func pauseFor(ctx context.Context, wait time.Duration) {
 	}
 }
 
-func kumikoServiceUnit(executable, path, configHome, envFile, address, tokenEnv string, share bool, name string) string {
+// kumikoShare is what somebody asked this computer to show Kumiko.
+type kumikoShare struct {
+	agents        bool
+	conversations bool
+	name          string
+}
+
+func kumikoServiceUnit(executable, path, configHome, envFile, address, tokenEnv string, share kumikoShare) string {
 	options := ""
-	if share {
+	if share.agents {
 		options += " --share"
 	}
-	if name != "" {
-		options += fmt.Sprintf(` --name "%s"`, systemdEscape(name))
+	if share.conversations {
+		options += " --conversations"
+	}
+	if share.name != "" {
+		options += fmt.Sprintf(` --name "%s"`, systemdEscape(share.name))
 	}
 	return fmt.Sprintf(`# Written by kizuna kumiko --install; kizuna kumiko --uninstall removes it.
 [Unit]
@@ -736,12 +746,12 @@ WantedBy=default.target
 `, systemdEscape(path), systemdEscape(configHome), systemdEscape(envFile), systemdEscape(executable), address, tokenEnv, options)
 }
 
-func installKumikoService(address, tokenEnv, envFile string, share bool, name string, stdout io.Writer) error {
+func installKumikoService(address, tokenEnv, envFile string, share kumikoShare, stdout io.Writer) error {
 	address, err := kumikoBase(address)
 	if err != nil {
 		return err
 	}
-	if _, err := computerName(name); err != nil {
+	if _, err := computerName(share.name); err != nil {
 		return err
 	}
 	if envFile == "" {
@@ -761,7 +771,7 @@ func installKumikoService(address, tokenEnv, envFile string, share bool, name st
 	if err != nil {
 		return err
 	}
-	unit := kumikoServiceUnit(aiExecutable(), os.Getenv("PATH"), base, envFile, address, tokenEnv, share, name)
+	unit := kumikoServiceUnit(aiExecutable(), os.Getenv("PATH"), base, envFile, address, tokenEnv, share)
 	if err := writeFileAtomic(filepath.Join(dir, kumikoUnit+".service"), []byte(unit)); err != nil {
 		return err
 	}
@@ -773,7 +783,10 @@ func installKumikoService(address, tokenEnv, envFile string, share bool, name st
 		}
 	}
 	fmt.Fprintf(stdout, "installed %s.service in %s: it asks %s for new answers every %s\n", kumikoUnit, dir, address, kumikoInterval)
-	if share {
+	switch {
+	case share.conversations:
+		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing, and what you and they write; kizuna kumiko --print --conversations says what that is")
+	case share.agents:
 		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing; kizuna kumiko --print says what that is")
 	}
 	fmt.Fprintf(stdout, "logs: journalctl --user -u %s.service\n", kumikoUnit)
@@ -814,13 +827,14 @@ const kumikoUsage = `usage:
   kizuna kumiko --watch [options]    keep asking (the service runs this)
   kizuna kumiko --install --env-file <file> [options]
   kizuna kumiko --uninstall          the systemd user service
-  kizuna kumiko --print [--name <name>]
+  kizuna kumiko --print [--conversations] [--name <name>]
                                      what --share would send, without sending it
 options:
   --url <address>       which Kumiko (default https://kumiko.ink)
   --token-env <name>    the variable holding its API token (default KUMIKO_TOKEN)
   --share               with --watch or --install: also show Kumiko what the agents
                         here are doing (the token then needs to write to agent)
+  --conversations       --share, and also what you and the agents write
   --name <name>         what to call this computer there (default its host name)`
 
 func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Writer) error {
@@ -843,7 +857,9 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 	if err != nil {
 		return err
 	}
-	rest, share := takeFlag(rest, "--share")
+	rest, agents := takeFlag(rest, "--share")
+	rest, conversations := takeFlag(rest, "--conversations")
+	share := kumikoShare{agents: agents || conversations, conversations: conversations, name: name}
 	rest, asJSON := takeFlag(rest, "--json")
 	if len(rest) > 0 {
 		return errors.New(kumikoUsage)
@@ -862,9 +878,9 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 	case "--list":
 		return kumikoList(stdout, asJSON, time.Now())
 	case "--print":
-		return printLive(cfg, liveKumikoProbe(), name, stdout)
+		return printLive(cfg, liveKumikoProbe(), share, stdout)
 	case "--install":
-		return installKumikoService(address, tokenEnv, envFile, share, name, stdout)
+		return installKumikoService(address, tokenEnv, envFile, share, stdout)
 	case "--uninstall":
 		return uninstallKumikoService(stdout)
 	case "--check":
@@ -892,8 +908,8 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 			return cfg
 		}
 		rounds := []func() error{func() error { return kumikoRound(ctx, current(), client, liveKumikoProbe(), stdout) }}
-		if share {
-			sharer, err := newLiveSharer(client, liveKumikoProbe(), name)
+		if share.agents {
+			sharer, err := newLiveSharer(client, liveKumikoProbe(), share)
 			if err != nil {
 				return err
 			}

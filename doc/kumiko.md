@@ -154,8 +154,48 @@ seen. Leaving them out would say they had closed.
 It runs beside the answers and not inside their round, so a Kumiko too old to
 know this address, or a token that may only read, still gets answers delivered.
 
+## What you and they write
+
+`--conversations` sends that too, and turns `--share` on with it. It is asked for
+on its own, because it is your words and not only a description:
+
+```sh
+kizuna kumiko --print --conversations
+kizuna kumiko --install --env-file ~/.config/kumiko.env --conversations
+```
+
+**What is sent**, for each Claude Code session, from its beginning:
+
+- what you wrote to it, and what it wrote back, whole
+- a message another agent left it through kizuna, under that agent's title
+- one short line for each step in between: its kind, how many times in a row, and
+  the description the agent wrote for a command. As above, never the command, the
+  file or any output.
+
+**Whose words they are is read, never guessed.** Claude Code marks each prompt with
+who wrote it. Only one marked as yours is sent as yours; kizuna's own messages are
+sent as another agent's; a prompt with any other mark, or none, is left out. An older
+Claude Code that marks nothing therefore sends only the agent's side.
+
+**What looks like a secret is masked** before it leaves (`maskSecrets`): the tokens of
+well-known services, private keys, a password in an address, a value given to a name
+such as `DB_PASSWORD`. It is a net and no promise. It can't know a password you wrote
+in a sentence, so read `--print --conversations` before turning this on.
+
+A text over 20,000 characters is cut and says so. Pictures are counted, not sent.
+
+**Nothing is stored here.** Kumiko says how far into each transcript it is, and the
+next batch starts there; it takes a batch only when it starts where the last one ended,
+so none is ever stored twice. A look reads up to 64 MB, so the first one of a long
+session takes a few rounds. Five days of nine busy sessions were 1.9 GB of transcripts
+and 4 MB of conversation.
+
+A Kumiko that does not know conversations is sent none.
+
 ## Not done
 
+- **Only Claude Code's conversations.** Codex, OpenCode and Antigravity keep theirs in
+  other shapes, which kizuna does not read yet.
 - **An agent waiting on something it started itself** (a shell in the
   background, outside a kizuna queue) reads as idle: Claude Code says so, and
   nothing in its transcript is dependable enough to say otherwise.

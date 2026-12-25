@@ -46,7 +46,7 @@ func (k *takesPictures) sharer(t *testing.T, peers *[]peer, now *time.Time) *liv
 		t.Fatal(err)
 	}
 	probe := kumikoProbe{peers: func(Config) []peer { return *peers }, now: func() time.Time { return *now }}
-	sharer, err := newLiveSharer(client, probe, "workstation")
+	sharer, err := newLiveSharer(client, probe, kumikoShare{agents: true, name: "workstation"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,17 +114,17 @@ func TestAPictureThatWasRefusedIsSentAgain(t *testing.T) {
 
 func TestASessionIsNotClosedByALookThatFailed(t *testing.T) {
 	peers := []peer{claudePeer("run-1", "s1", "busy"), claudePeer("run-2", "", "")}
-	sharer := &liveSharer{probe: kumikoProbe{peers: func(Config) []peer { return peers }}}
-	first := sharer.look(Config{}, nil).Sessions
+	sharer := &liveSharer{}
+	first := sharer.look(peers, nil).Sessions
 	if len(first) != 1 || first[0].Key != "s1" {
 		t.Fatalf("first look = %+v, want only the session whose conversation is known", first)
 	}
 	peers[0].Session, peers[0].State, peers[0].Title = "", "", ""
-	if again := sharer.look(Config{}, nil).Sessions; !reflect.DeepEqual(again, first) {
+	if again := sharer.look(peers, nil).Sessions; !reflect.DeepEqual(again, first) {
 		t.Fatalf("Claude did not answer and the session became %+v", again)
 	}
 	peers = peers[1:]
-	if gone := sharer.look(Config{}, nil).Sessions; len(gone) != 0 {
+	if gone := sharer.look(peers, nil).Sessions; len(gone) != 0 {
 		t.Fatalf("a closed session is still there: %+v", gone)
 	}
 }
@@ -133,7 +133,7 @@ func TestTheAsksAndTheLeadAreNamed(t *testing.T) {
 	lead, worker := claudePeer("run-1", "s1", "idle"), claudePeer("run-2", "s2", "busy")
 	worker.Lead, worker.Headless = lead.ID, true
 	other := peer{ID: "code/run-3", Profile: "code", Provider: "opencode", Lead: "work/run-9"}
-	sharer := &liveSharer{probe: kumikoProbe{peers: func(Config) []peer { return []peer{lead, worker, other} }}}
+	sharer := &liveSharer{}
 	asks := map[string]kumikoAsk{
 		"ar_2": {ID: "ar_2", Session: "s1"},
 		"ar_1": {ID: "ar_1", Session: "s1"},
@@ -141,7 +141,7 @@ func TestTheAsksAndTheLeadAreNamed(t *testing.T) {
 		"ar_4": {ID: "ar_4", Session: "gone"},
 		"ar_5": {ID: "ar_5", Peer: "code/run-3"},
 	}
-	got := sharer.look(Config{}, asks).Sessions
+	got := sharer.look([]peer{lead, worker, other}, asks).Sessions
 	if strings.Join(got[0].Asks, " ") != "ar_1 ar_2" || got[1].Asks != nil || strings.Join(got[2].Asks, " ") != "ar_5" {
 		t.Fatalf("asks = %q, %q, %q", got[0].Asks, got[1].Asks, got[2].Asks)
 	}
@@ -285,6 +285,15 @@ func TestSharingIsAskedForAndCanBeReadFirst(t *testing.T) {
 	unit, err := os.ReadFile(filepath.Join(root, "systemd", "user", "kizuna-kumiko.service"))
 	if err != nil || !strings.Contains(string(unit), "--token-env KUMIKO_TOKEN --share --name \"100%% mine\"\n") {
 		t.Fatalf("unit (%v):\n%s", err, unit)
+	}
+	// Asking for the conversations asks for the sessions they belong to.
+	out, err = run("--install", "--env-file", envFile, "--conversations")
+	if err != nil || !strings.Contains(out, "--print --conversations") {
+		t.Fatalf("install said %q (%v)", out, err)
+	}
+	unit, _ = os.ReadFile(filepath.Join(root, "systemd", "user", "kizuna-kumiko.service"))
+	if !strings.Contains(string(unit), " --share --conversations\n") {
+		t.Fatalf("unit:\n%s", unit)
 	}
 }
 

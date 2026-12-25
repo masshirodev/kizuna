@@ -49,6 +49,8 @@ type transcriptActivity struct {
 	step     liveStep
 	lastLine string
 	lastAt   time.Time
+	// path is the transcript itself, for what --conversations sends (kumikotalk.go).
+	path string
 }
 
 var (
