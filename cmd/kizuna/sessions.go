@@ -29,9 +29,12 @@ type instanceSession struct {
 	// repo get near-identical slugs — so the picker shows it beside the title,
 	// as the handle `claude agents` and the status line know the session by.
 	name string
-	// status is what the provider says the session is doing, "busy" or
-	// "idle". Only Claude Code reports it; empty means unknown.
+	// status is what the provider says the session is doing, "busy", "idle" or
+	// "waiting". Only Claude Code reports it; empty means unknown.
 	status string
+	// prompt is what a "waiting" session is stuck on in its own terminal,
+	// such as "permission prompt".
+	prompt string
 }
 
 // sessionLookupTimeout bounds the provider CLI call made to list live
@@ -66,6 +69,12 @@ type claudeAgent struct {
 	SessionID string `json:"sessionId"`
 	Name      string `json:"name"`
 	Status    string `json:"status"`
+	// WaitingFor comes with a status of "waiting" alone.
+	WaitingFor string `json:"waitingFor"`
+}
+
+func (agent claudeAgent) session() instanceSession {
+	return instanceSession{id: agent.SessionID, title: agent.Name, status: agent.Status, prompt: agent.WaitingFor}
 }
 
 // claudeLiveSessions asks Claude Code for the sessions running under this
@@ -93,7 +102,7 @@ func claudeLiveSessions(profile Profile) []claudeAgent {
 func matchClaudeSession(agents []claudeAgent, instance profileInstance) instanceSession {
 	for _, agent := range agents {
 		if agent.PID == instance.pid {
-			return instanceSession{id: agent.SessionID, title: agent.Name, status: agent.Status}
+			return agent.session()
 		}
 	}
 	if instance.folder == "" {
@@ -101,7 +110,7 @@ func matchClaudeSession(agents []claudeAgent, instance profileInstance) instance
 	}
 	for _, agent := range agents {
 		if agent.CWD == instance.folder {
-			return instanceSession{id: agent.SessionID, title: agent.Name, status: agent.Status}
+			return agent.session()
 		}
 	}
 	return instanceSession{}

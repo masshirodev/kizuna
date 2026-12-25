@@ -115,6 +115,26 @@ work and are skipped. Neither shows in the `kizuna peers` table, which has no
 room for them. Codex, OpenCode and Antigravity report neither, for the reason
 they are placed at their launch folder.
 
+## What an agent is for
+
+A title says what a conversation was about when it started, which with eight
+agents open is not enough to tell them apart. So an agent can write its own goal,
+one line of at most 160 characters:
+
+```sh
+kizuna goal "Move dashboards to their own tables"
+kizuna goal ""                                      # takes it away
+```
+
+or with the `set_goal` tool. `peers --json` and `list_peers` carry it as `goal`,
+and `kizuna kumiko --share` sends it ([kumiko.md](kumiko.md)). It is kept in the
+instance's own directory (`goal.json`) with the conversation it was written in, so
+it ends with the instance, and a cleared conversation does not keep it.
+
+`peers --json` also carries `prompt` beside a `state` of `waiting`: what the agent
+is stuck on in its own terminal, in Claude Code's words (`permission prompt`,
+`input needed`, `dialog open`).
+
 ## Leads and workers
 
 An agent that launches other agents through `kizuna` (a wave coordinator running
@@ -283,6 +303,7 @@ A stdio MCP server, one JSON-RPC object per line, with these tools:
 | `list_peers` | `kizuna peers --json`, optionally filtered by `repo` |
 | `send_message` | `kizuna send`; `type_into_pane` is `auto` (default), `always` or `never`; `to_worker` is `--worker` |
 | `read_inbox` | `kizuna inbox` for the instance the server runs inside |
+| `set_goal` | `kizuna goal` for the same instance: one line on what it is working for |
 | `search_sessions` | `kizuna search --json`: past conversations in every account, by what was said; see [session-search.md](session-search.md) |
 | `watchdog_arm` | `kizuna watchdog <target> --idle …`: have an agent (`self` by default) nudged when it sits idle past a deadline; see [watchdog.md](watchdog.md) |
 | `watchdog_disarm` | `kizuna watchdog --off [target]` |

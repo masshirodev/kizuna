@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Where an agent is working, as opposed to where it was launched. An agent
@@ -42,6 +43,12 @@ type transcriptActivity struct {
 	hints       []string
 	lastTool    string
 	lastMessage string
+	// step is the newest tool call told without what it acts on, lastLine how
+	// the newest text ends, and lastAt when the session last wrote anything:
+	// what `kizuna kumiko --share` sends (kumikolive.go).
+	step     liveStep
+	lastLine string
+	lastAt   time.Time
 }
 
 var (
@@ -75,9 +82,10 @@ func readTranscriptActivity(path string) transcriptActivity {
 			continue
 		}
 		var entry struct {
-			Type      string `json:"type"`
-			CWD       string `json:"cwd"`
-			Sidechain bool   `json:"isSidechain"`
+			Type      string    `json:"type"`
+			CWD       string    `json:"cwd"`
+			Timestamp time.Time `json:"timestamp"`
+			Sidechain bool      `json:"isSidechain"`
 			Message   struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
@@ -97,6 +105,15 @@ func readTranscriptActivity(path string) transcriptActivity {
 			}
 			if activity.lastMessage == "" {
 				activity.lastMessage = text
+			}
+			if activity.step.Kind == "" {
+				activity.step = newestStep(entry.Message.Content)
+			}
+			if activity.lastLine == "" {
+				activity.lastLine = newestLastLine(entry.Message.Content)
+			}
+			if activity.lastAt.IsZero() {
+				activity.lastAt = entry.Timestamp
 			}
 		}
 		if entry.Type == "assistant" {
