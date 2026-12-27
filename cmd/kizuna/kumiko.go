@@ -75,10 +75,17 @@ type kumikoAsk struct {
 	// LockDir is the instance it ran in, for a conversation that was cleared
 	// since. Peer is set instead of both for an ask whose Kumiko session is
 	// named after a kizuna id, the way an agent without hooks says who it is.
-	Session string    `json:"session,omitempty"`
-	LockDir string    `json:"lock_dir,omitempty"`
-	Peer    string    `json:"peer,omitempty"`
-	Posted  time.Time `json:"posted"`
+	Session string `json:"session,omitempty"`
+	LockDir string `json:"lock_dir,omitempty"`
+	Peer    string `json:"peer,omitempty"`
+	// Kumiko is the address of the Kumiko it was posted to, as kumikoBase writes
+	// it, so that only the service talking to that one looks it up (route.go).
+	// Server is the MCP server it went through. An ask with no Kumiko was
+	// written by an older kizuna, or through a server whose address is not in
+	// the profile's files, and is the unnamed service's.
+	Kumiko string    `json:"kumiko,omitempty"`
+	Server string    `json:"server,omitempty"`
+	Posted time.Time `json:"posted"`
 	// Answered is when the user answered or cancelled it, zero until a round
 	// has seen that. Cancelled says which.
 	Answered  time.Time `json:"answered,omitzero"`
@@ -188,6 +195,7 @@ func updateKumikoState(change func(*kumikoState)) error {
 // hookToolCall is what a PostToolUse hook says about the call it follows.
 type hookToolCall struct {
 	SessionID    string          `json:"session_id"`
+	Cwd          string          `json:"cwd"`
 	ToolName     string          `json:"tool_name"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
@@ -224,8 +232,10 @@ func noteKumikoCall(lockDir string, call hookToolCall, now time.Time) {
 		if !kumikoAskID.MatchString(ask.ID) {
 			return
 		}
+		server := kumikoToolServer(call.ToolName)
+		kumiko := mcpServerKumiko(server, call.Cwd)
 		_ = updateKumikoState(func(state *kumikoState) {
-			state.Asks[ask.ID] = kumikoAsk{ID: ask.ID, Title: ask.Title, Session: call.SessionID, LockDir: lockDir, Posted: now}
+			state.Asks[ask.ID] = kumikoAsk{ID: ask.ID, Title: ask.Title, Session: call.SessionID, LockDir: lockDir, Kumiko: kumiko, Server: server, Posted: now}
 		})
 	case "postAgentRequestsByIdAck", "postAgentRequestsByIdWithdraw":
 		var input struct {
@@ -482,9 +492,9 @@ func liveKumikoProbe() kumikoProbe {
 // kumikoRound asks Kumiko once and hands over what was answered. The cursor and
 // the answers it brought are saved together before anything is delivered, so a
 // round that dies half way tells a session twice at worst, never not at all.
-func kumikoRound(ctx context.Context, cfg Config, client kumikoClient, probe kumikoProbe, stdout io.Writer) error {
-	return withKumikoLock(kumikoRoundLockFile, false, func(string) error {
-		state, err := readKumikoState()
+func kumikoRound(ctx context.Context, cfg Config, route kumikoRoute, client kumikoClient, probe kumikoProbe, stdout io.Writer) error {
+	return withKumikoLock(route.roundLock(), false, func(string) error {
+		state, err := readRouteState(route)
 		if err != nil {
 			return err
 		}
@@ -494,9 +504,9 @@ func kumikoRound(ctx context.Context, cfg Config, client kumikoClient, probe kum
 		}
 		now := probe.now()
 		if len(answers) > 0 || cursor != state.Cursor || kumikoStale(state, now) {
-			if err := updateKumikoState(func(current *kumikoState) {
+			if err := updateRouteState(route, func(current *kumikoState) {
 				current.Cursor = cursor
-				markKumikoAnswers(cfg, current, answers)
+				markKumikoAnswers(cfg, route, current, answers)
 				for id, ask := range current.Asks {
 					if kumikoExpired(ask, now) {
 						delete(current.Asks, id)
@@ -507,10 +517,10 @@ func kumikoRound(ctx context.Context, cfg Config, client kumikoClient, probe kum
 				return err
 			}
 		}
-		if state, err = lookAtOpenAsks(ctx, client, state, now); err != nil {
+		if state, err = lookAtOpenAsks(ctx, route, client, state, now); err != nil {
 			return err
 		}
-		return deliverKumikoAnswers(ctx, cfg, client, probe, state, stdout)
+		return deliverKumikoAnswers(ctx, cfg, route, client, probe, state, stdout)
 	})
 }
 
@@ -518,7 +528,7 @@ func kumikoRound(ctx context.Context, cfg Config, client kumikoClient, probe kum
 // minutes. One the user cancelled becomes news for its session, which would
 // otherwise wait for an answer that is not coming. One that ended any other way
 // is forgotten.
-func lookAtOpenAsks(ctx context.Context, client kumikoClient, state kumikoState, now time.Time) (kumikoState, error) {
+func lookAtOpenAsks(ctx context.Context, route kumikoRoute, client kumikoClient, state kumikoState, now time.Time) (kumikoState, error) {
 	seen := map[string]kumikoStanding{}
 	for id, ask := range state.Asks {
 		since := ask.Looked
@@ -537,7 +547,7 @@ func lookAtOpenAsks(ctx context.Context, client kumikoClient, state kumikoState,
 	if len(seen) == 0 {
 		return state, nil
 	}
-	err := updateKumikoState(func(current *kumikoState) {
+	err := updateRouteState(route, func(current *kumikoState) {
 		for id, standing := range seen {
 			ask, ok := current.Asks[id]
 			if !ok {
@@ -561,14 +571,14 @@ func lookAtOpenAsks(ctx context.Context, client kumikoClient, state kumikoState,
 	return state, err
 }
 
-func markKumikoAnswers(cfg Config, state *kumikoState, answers []kumikoAnswer) {
+func markKumikoAnswers(cfg Config, route kumikoRoute, state *kumikoState, answers []kumikoAnswer) {
 	for _, answer := range answers {
 		ask, known := state.Asks[answer.ID]
 		if !known {
 			if !kumikoAskID.MatchString(answer.ID) || answer.Session == nil || !namesInstance(cfg, answer.Session.Name) {
 				continue
 			}
-			ask = kumikoAsk{ID: answer.ID, Title: answer.Title, Peer: answer.Session.Name, Posted: time.UnixMilli(answer.AnsweredAt)}
+			ask = kumikoAsk{ID: answer.ID, Title: answer.Title, Peer: answer.Session.Name, Kumiko: route.base, Posted: time.UnixMilli(answer.AnsweredAt)}
 		}
 		ask.Answered = time.UnixMilli(answer.AnsweredAt)
 		state.Asks[answer.ID] = ask
@@ -591,7 +601,7 @@ func kumikoStale(state kumikoState, now time.Time) bool {
 	return false
 }
 
-func deliverKumikoAnswers(ctx context.Context, cfg Config, client kumikoClient, probe kumikoProbe, state kumikoState, stdout io.Writer) error {
+func deliverKumikoAnswers(ctx context.Context, cfg Config, route kumikoRoute, client kumikoClient, probe kumikoProbe, state kumikoState, stdout io.Writer) error {
 	now := probe.now()
 	var due []kumikoAsk
 	for _, ask := range state.Asks {
@@ -607,6 +617,12 @@ func deliverKumikoAnswers(ctx context.Context, cfg Config, client kumikoClient, 
 	var done, missed []string
 	for _, ask := range due {
 		p, running := findAsker(peers, ask)
+		if running && !route.covers(p) {
+			// Its agent works where another service's folders are. Looked at
+			// again in a few minutes, in case it moves.
+			missed = append(missed, ask.ID)
+			continue
+		}
 		if !running {
 			if ask.Tried.IsZero() {
 				fmt.Fprintf(stdout, "%s (%q) was %s, but the session that asked is not running; it is told if it comes back within %d days\n",
@@ -636,7 +652,7 @@ func deliverKumikoAnswers(ctx context.Context, cfg Config, client kumikoClient, 
 		fmt.Fprintf(stdout, "%s (%q): %s\n", ask.ID, ask.Title, result.Summary)
 		done = append(done, ask.ID)
 	}
-	return updateKumikoState(func(current *kumikoState) {
+	return updateRouteState(route, func(current *kumikoState) {
 		for _, id := range done {
 			delete(current.Asks, id)
 		}
@@ -725,8 +741,15 @@ type kumikoShare struct {
 	name          string
 }
 
-func kumikoServiceUnit(executable, path, configHome, envFile, address, tokenEnv string, share kumikoShare) string {
-	options := ""
+func kumikoServiceUnit(executable, path, configHome, envFile, tokenEnv string, route kumikoRoute, share kumikoShare) string {
+	options, description := "", ""
+	if route.name != "" {
+		options += " --as " + route.name
+		description = " (" + route.name + ")"
+	}
+	for _, folder := range route.folders {
+		options += fmt.Sprintf(` --folder "%s"`, systemdEscape(folder))
+	}
 	if share.agents {
 		options += " --share"
 	}
@@ -738,7 +761,7 @@ func kumikoServiceUnit(executable, path, configHome, envFile, address, tokenEnv 
 	}
 	return fmt.Sprintf(`# Written by kizuna kumiko --install; kizuna kumiko --uninstall removes it.
 [Unit]
-Description=kizuna: this computer's agents and Kumiko
+Description=kizuna: this computer's agents and Kumiko%s
 Documentation=https://github.com/masshirodev/kizuna/blob/main/doc/kumiko.md
 
 [Service]
@@ -752,17 +775,20 @@ RestartSec=15
 
 [Install]
 WantedBy=default.target
-`, systemdEscape(path), systemdEscape(configHome), systemdEscape(envFile), systemdEscape(executable), address, tokenEnv, options)
+`, description, systemdEscape(path), systemdEscape(configHome), systemdEscape(envFile), systemdEscape(executable), route.base, tokenEnv, options)
 }
 
-func installKumikoService(address, tokenEnv, envFile string, share kumikoShare, stdout io.Writer) error {
-	address, err := kumikoBase(address)
-	if err != nil {
-		return err
-	}
+func installKumikoService(route kumikoRoute, tokenEnv, envFile string, share kumikoShare, stdout io.Writer) error {
 	if _, err := computerName(share.name); err != nil {
 		return err
 	}
+	for _, folder := range route.folders {
+		// A folder misspelt would share nothing, and say nothing about it.
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+			return fmt.Errorf("--folder %s is not a folder here", folder)
+		}
+	}
+	var err error
 	if envFile == "" {
 		return fmt.Errorf("--install needs --env-file: a service has no shell to take %s from, so name the file that sets it", tokenEnv)
 	}
@@ -780,63 +806,71 @@ func installKumikoService(address, tokenEnv, envFile string, share kumikoShare, 
 	if err != nil {
 		return err
 	}
-	unit := kumikoServiceUnit(aiExecutable(), os.Getenv("PATH"), base, envFile, address, tokenEnv, share)
-	if err := writeFileAtomic(filepath.Join(dir, kumikoUnit+".service"), []byte(unit)); err != nil {
+	unit := kumikoServiceUnit(aiExecutable(), os.Getenv("PATH"), base, envFile, tokenEnv, route, share)
+	if err := writeFileAtomic(filepath.Join(dir, route.unit()+".service"), []byte(unit)); err != nil {
 		return err
 	}
 	// restart, not `enable --now`: a second --install has to replace a
 	// service that is already running with the old settings.
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", kumikoUnit + ".service"}, {"restart", kumikoUnit + ".service"}} {
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", route.unit() + ".service"}, {"restart", route.unit() + ".service"}} {
 		if err := systemctlUser(args...); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(stdout, "installed %s.service in %s: it asks %s for new answers every %s\n", kumikoUnit, dir, address, kumikoInterval)
+	fmt.Fprintf(stdout, "installed %s.service in %s: it asks %s for new answers every %s\n", route.unit(), dir, route.base, kumikoInterval)
+	if len(route.folders) > 0 {
+		fmt.Fprintf(stdout, "only for the agents working in %s\n", strings.Join(route.folders, ", "))
+	}
 	switch {
 	case share.conversations:
 		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing, and what you and they write, and brings them what you write there; kizuna kumiko --print --conversations says what that is")
 	case share.agents:
 		fmt.Fprintln(stdout, "it also shows Kumiko what the agents here are doing, and brings them what you write there; kizuna kumiko --print says what that is")
 	}
-	fmt.Fprintf(stdout, "logs: journalctl --user -u %s.service\n", kumikoUnit)
+	fmt.Fprintf(stdout, "logs: journalctl --user -u %s.service\n", route.unit())
 	return nil
 }
 
-func uninstallKumikoService(stdout io.Writer) error {
+func uninstallKumikoService(route kumikoRoute, stdout io.Writer) error {
 	dir, err := watchdogUnitDir()
 	if err != nil {
 		return err
 	}
 	// Disabling a service that was never enabled fails; the file still goes.
-	_ = systemctlUser("disable", "--now", kumikoUnit+".service")
-	if err := os.Remove(filepath.Join(dir, kumikoUnit+".service")); err != nil && !errors.Is(err, os.ErrNotExist) {
+	_ = systemctlUser("disable", "--now", route.unit()+".service")
+	if err := os.Remove(filepath.Join(dir, route.unit()+".service")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if err := systemctlUser("daemon-reload"); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "removed %s.service; no agent is told about an answer until it is installed again\n", kumikoUnit)
+	fmt.Fprintf(stdout, "removed %s.service; no agent is told about an answer from it until it is installed again\n", route.unit())
 	return nil
 }
 
-func kumikoServiceInstalled() bool {
+// installedKumikoUnit is the unit the route's --install wrote, or nothing.
+func installedKumikoUnit(route kumikoRoute) (string, bool) {
 	dir, err := watchdogUnitDir()
 	if err != nil {
-		return false
+		return "", false
 	}
-	_, err = os.Stat(filepath.Join(dir, kumikoUnit+".service"))
-	return err == nil
+	data, err := os.ReadFile(filepath.Join(dir, route.unit()+".service"))
+	return string(data), err == nil
 }
+
+var kumikoUnitURL = regexp.MustCompile(` kumiko --watch --url (\S+) `)
 
 // --- the command ---------------------------------------------------------------
 
 const kumikoUsage = `usage:
-  kizuna kumiko --list [--json]      the asks agents here posted, and which wait
+  kizuna kumiko --list [--as <name>] [--json]
+                                     the asks agents here posted, and which wait
   kizuna kumiko --check [options]    ask Kumiko once, and tell who was answered
   kizuna kumiko --watch [options]    keep asking (the service runs this)
   kizuna kumiko --install --env-file <file> [options]
-  kizuna kumiko --uninstall          the systemd user service
-  kizuna kumiko --print [--conversations] [--name <name>]
+  kizuna kumiko --uninstall [--as <name>]
+                                     the systemd user service
+  kizuna kumiko --print [--conversations] [--name <name>] [--folder <dir>]...
                                      what --share would send, without sending it
 options:
   --url <address>       which Kumiko (default https://kumiko.ink)
@@ -845,7 +879,12 @@ options:
                         here are doing, and bring them what you write to them
                         there (the token then needs to write to agent)
   --conversations       --share, and also what you and the agents write
-  --name <name>         what to call this computer there (default its host name)`
+  --name <name>         what to call this computer there (default its host name)
+  --folder <dir>        only the agents working in this folder or below it; give
+                        it again for another folder (default every agent)
+  --as <name>           one of several services, each with its own Kumiko, token
+                        and folders: kizuna-kumiko-<name>.service, and its own
+                        place in that Kumiko (default the one service there was)`
 
 func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
@@ -867,6 +906,14 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 	if err != nil {
 		return err
 	}
+	rest, routeName, _, err := takeValueFlag(rest, "--as")
+	if err != nil {
+		return err
+	}
+	rest, folders, err := takeValueFlags(rest, "--folder")
+	if err != nil {
+		return err
+	}
 	rest, agents := takeFlag(rest, "--share")
 	rest, conversations := takeFlag(rest, "--conversations")
 	share := kumikoShare{agents: agents || conversations, conversations: conversations, name: name}
@@ -884,21 +931,38 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 		// Never echoed: the likeliest wrong value here is the token itself.
 		return errors.New("--token-env takes the name of an environment variable, not the token")
 	}
+	if args[0] == "--list" && !hasAddress {
+		// The service's own address, so the list is of the asks it claims.
+		if name, err := newKumikoRoute(routeName, "", nil); err == nil {
+			if unit, ok := installedKumikoUnit(name); ok {
+				if found := kumikoUnitURL.FindStringSubmatch(unit); found != nil {
+					address = found[1]
+				}
+			}
+		}
+	}
+	route, err := newKumikoRoute(routeName, address, folders)
+	if err != nil {
+		return err
+	}
+	if len(folders) > 0 && (args[0] == "--list" || args[0] == "--uninstall") {
+		return fmt.Errorf("%s takes no --folder: the service's are in its unit", args[0])
+	}
 	switch args[0] {
 	case "--list":
-		return kumikoList(stdout, asJSON, time.Now())
+		return kumikoList(route, stdout, asJSON, time.Now())
 	case "--print":
-		return printLive(cfg, liveKumikoProbe(), share, stdout)
+		return printLive(cfg, route, liveKumikoProbe(), share, stdout)
 	case "--install":
-		return installKumikoService(address, tokenEnv, envFile, share, stdout)
+		return installKumikoService(route, tokenEnv, envFile, share, stdout)
 	case "--uninstall":
-		return uninstallKumikoService(stdout)
+		return uninstallKumikoService(route, stdout)
 	case "--check":
 		client, err := newKumikoClient(address, tokenEnv)
 		if err != nil {
 			return err
 		}
-		return kumikoRound(context.Background(), cfg, client, liveKumikoProbe(), stdout)
+		return kumikoRound(context.Background(), cfg, route, client, liveKumikoProbe(), stdout)
 	case "--watch":
 		client, err := newKumikoClient(address, tokenEnv)
 		if err != nil {
@@ -917,9 +981,9 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 			}
 			return cfg
 		}
-		rounds := []func() error{func() error { return kumikoRound(ctx, current(), client, liveKumikoProbe(), stdout) }}
+		rounds := []func() error{func() error { return kumikoRound(ctx, current(), route, client, liveKumikoProbe(), stdout) }}
 		if share.agents {
-			sharer, err := newLiveSharer(client, liveKumikoProbe(), share)
+			sharer, err := newLiveSharer(route, client, liveKumikoProbe(), share)
 			if err != nil {
 				return err
 			}
@@ -936,8 +1000,8 @@ func kumikoCommand(cfg Config, configPath string, args []string, stdout io.Write
 	return errors.New(kumikoUsage)
 }
 
-func kumikoList(stdout io.Writer, asJSON bool, now time.Time) error {
-	state, err := readKumikoState()
+func kumikoList(route kumikoRoute, stdout io.Writer, asJSON bool, now time.Time) error {
+	state, err := readRouteState(route)
 	if err != nil {
 		return err
 	}
@@ -954,8 +1018,12 @@ func kumikoList(stdout io.Writer, asJSON bool, now time.Time) error {
 		_, err = fmt.Fprintln(stdout, string(data))
 		return err
 	}
-	if !kumikoServiceInstalled() {
-		fmt.Fprintf(stdout, "%s.service is not installed, so nobody is told when an ask is answered: kizuna kumiko --install\n", kumikoUnit)
+	if _, installed := installedKumikoUnit(route); !installed {
+		install := "kizuna kumiko --install"
+		if route.name != "" {
+			install += " --as " + route.name
+		}
+		fmt.Fprintf(stdout, "%s.service is not installed, so nobody is told when an ask to %s is answered: %s\n", route.unit(), route.base, install)
 	}
 	if len(asks) == 0 {
 		fmt.Fprintln(stdout, "no asks waiting")

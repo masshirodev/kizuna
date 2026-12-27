@@ -78,7 +78,7 @@ func (s *liveSharer) tellWritten(ctx context.Context, peers []peer, stdout io.Wr
 	if err != nil {
 		return err
 	}
-	state, err := readKumikoState()
+	state, err := readRouteState(s.route)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (s *liveSharer) tellWritten(ctx context.Context, peers []peer, stdout io.Wr
 	}
 	// Told, then written down: a round that dies in between tells it twice, and
 	// reading a message twice gives the same words.
-	return updateKumikoState(func(current *kumikoState) { current.Told = told })
+	return updateRouteState(s.route, func(current *kumikoState) { current.Told = told })
 }
 
 func writtenNotice(ids []string) string {

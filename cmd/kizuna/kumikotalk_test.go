@@ -266,7 +266,7 @@ func (k *keepsTalk) sharer(t *testing.T, peers []peer) *liveSharer {
 		t.Fatal(err)
 	}
 	probe := kumikoProbe{peers: func(Config) []peer { return peers }, now: func() time.Time { return kumikoNow }}
-	sharer, err := newLiveSharer(client, probe, kumikoShare{agents: true, conversations: true, name: "workstation"})
+	sharer, err := newLiveSharer(kumikoRoute{base: client.base}, client, probe, kumikoShare{agents: true, conversations: true, name: "workstation"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestConversationsArePrintedWhole(t *testing.T) {
 		Conversations []talkBatch `json:"conversations"`
 	}) {
 		var out bytes.Buffer
-		if err := printLive(Config{}, probe, share, &out); err != nil {
+		if err := printLive(Config{}, kumikoRoute{}, probe, share, &out); err != nil {
 			t.Fatal(err)
 		}
 		if err := json.Unmarshal(out.Bytes(), &whole); err != nil {

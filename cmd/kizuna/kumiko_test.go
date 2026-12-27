@@ -114,7 +114,7 @@ func kumikoTestRound(t *testing.T, client kumikoClient, peers []peer, now time.T
 	t.Helper()
 	var out bytes.Buffer
 	probe := kumikoProbe{peers: func(Config) []peer { return peers }, now: func() time.Time { return now }}
-	if err := kumikoRound(context.Background(), watchdogCfg, client, probe, &out); err != nil {
+	if err := kumikoRound(context.Background(), watchdogCfg, kumikoRoute{base: client.base}, client, probe, &out); err != nil {
 		t.Fatal(err)
 	}
 	return out.String()
@@ -366,7 +366,7 @@ func TestARefusalSaysWhatToCheckAndKeepsTheToken(t *testing.T) {
 	fake := &fakeKumiko{fail: http.StatusUnauthorized}
 	client := fake.client(t)
 	storeAsk(t, kumikoAsk{ID: "ar_1", Session: "s1", Posted: kumikoNow})
-	err := kumikoRound(context.Background(), watchdogCfg, client, kumikoProbe{now: func() time.Time { return kumikoNow }}, &bytes.Buffer{})
+	err := kumikoRound(context.Background(), watchdogCfg, kumikoRoute{base: client.base}, client, kumikoProbe{now: func() time.Time { return kumikoNow }}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "401 token_revoked") || !strings.Contains(err.Error(), "check the token") || strings.Contains(err.Error(), "wh_secret") {
 		t.Fatalf("error = %v", err)
 	}
@@ -511,7 +511,7 @@ func TestARoundLeavesWhileAnotherRuns(t *testing.T) {
 	isolatePeers(t)
 	client := (&fakeKumiko{}).client(t)
 	err := withKumikoLock(kumikoRoundLockFile, false, func(string) error {
-		return kumikoRound(context.Background(), watchdogCfg, client, liveKumikoProbe(), &bytes.Buffer{})
+		return kumikoRound(context.Background(), watchdogCfg, kumikoRoute{base: client.base}, client, liveKumikoProbe(), &bytes.Buffer{})
 	})
 	if !errors.Is(err, errKumikoBusy) {
 		t.Fatalf("error = %v", err)

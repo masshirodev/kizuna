@@ -112,7 +112,7 @@ func TestNothingSentOrPrintedHoldsTheHomeFolder(t *testing.T) {
 
 	var printed bytes.Buffer
 	probe := kumikoProbe{peers: func(Config) []peer { return []peer{p} }, now: func() time.Time { return kumikoNow }}
-	if err := printLive(Config{}, probe, kumikoShare{agents: true, conversations: true, name: "box"}, &printed); err != nil {
+	if err := printLive(Config{}, kumikoRoute{}, probe, kumikoShare{agents: true, conversations: true, name: "box"}, &printed); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(printed.String(), home) || !strings.Contains(printed.String(), "Fix ~/personal/kizuna") ||

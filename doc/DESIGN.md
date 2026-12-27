@@ -140,3 +140,15 @@ README's table lists them); this file holds what cuts across them.
   once at the one place all of them pass (`kumikoClient.call`, and `printLive`'s
   output) on the JSON itself, keys included. Field by field would have been less
   code today and a leak the day somebody adds a field.
+- **One service per Kumiko, each for the agents in its own folders** (`doc/kumiko.md`,
+  "One computer, several Kumikos"; Kumiko's c212). `--as <name>` is a service of its
+  own with its own unit, Kumiko, token and `--folder`s; without it nothing changes,
+  unit and files alike. An agent's folder is where it works now (`Folder`, else
+  `LaunchFolder`), compared by whole folders. A service keeps its own place in its
+  Kumiko's answers, its own record of what it told, and its own computer id, since a
+  Kumiko keeps one picture per id. The asks stay in the one file the hook writes, each
+  marked with the Kumiko it was posted to (read off the MCP server's address in Claude
+  Code's own config), and a service is only ever handed its own: one Kumiko is never
+  asked about another's ask. An unmarked ask is the unnamed service's. A file per
+  Kumiko written by the hook would have needed the hook to know the services, and a
+  shared cursor would have let one service move another's place.

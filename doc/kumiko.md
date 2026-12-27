@@ -23,6 +23,9 @@ journalctl --user -u kizuna-kumiko.service                              # who wa
 kizuna kumiko --uninstall
 ```
 
+Two Kumikos, each for the agents in its own folders, are two services side by side:
+[One computer, several Kumikos](#one-computer-several-kumikos).
+
 The token needs to read asks and nothing else (the read half of the `agent`
 scope), unless you also share what your agents are doing, below. kizuna takes it from the environment, or, as a service, from the file
 `--env-file` names, and never writes it anywhere: the unit holds the variable's
@@ -40,6 +43,16 @@ messaging hook already runs after every tool call of a Claude session. When that
 call was `postAgentRequests`, on whatever MCP server, the hook writes down the
 ask's id, the conversation and the instance. An ask a subagent posted belongs to
 its session.
+
+It also writes down **which Kumiko the ask went to**, so that with
+[several services](#one-computer-several-kumikos) only the one talking to that
+Kumiko looks it up. The tool's name says which MCP server it went through
+(`mcp__kumiko-acme__postAgentRequests`), and the hook reads that server's address
+where Claude Code reads it: the folder's own servers in the profile's
+`.claude.json`, then the project's `.mcp.json`, then the profile's own. An ask
+through a server with no address there (a claude.ai connector, a plugin's, one run
+as a command) carries no Kumiko, as does every ask an older kizuna recorded: those
+are the unnamed service's alone.
 
 The first plan was a naming rule: every agent would name its Kumiko session after
 its kizuna id. On 2026-12-24 no session in the Kumiko it was built for was named that
@@ -93,7 +106,7 @@ that dies half way tells a session twice at worst. While Kumiko cannot be
 reached the wait doubles, up to 5 minutes, and the log says so once.
 
 State is `~/.config/kizuna/kumiko.json`, changed only under a lock and written
-atomically. An ask is forgotten once its session is told, once the agent
+atomically; a named service keeps its own part beside it (below). An ask is forgotten once its session is told, once the agent
 acknowledges or withdraws it, or 90 days after it was posted.
 
 It is a service and not a timer like the [watchdog](watchdog.md), because 15
@@ -192,6 +205,76 @@ and 4 MB of conversation.
 
 A Kumiko that does not know conversations is sent none.
 
+## One computer, several Kumikos
+
+Agents in one folder can belong to one Kumiko and agents in another to another: your
+own projects to your own Kumiko, a client's to the client's. Each is a service of its
+own, named with `--as`, and each takes only the agents working in its `--folder`s:
+
+```sh
+# ~/personal to kumiko.ink, with the token in LATTICE_MCP_TOKEN
+kizuna kumiko --install --as personal --folder ~/personal \
+    --url https://kumiko.ink --token-env LATTICE_MCP_TOKEN --env-file ~/.config/kumiko-personal.env \
+    --share --conversations --name "Work computer"
+# ~/projects to acme.kumiko.ink, with the token in KUMIKO_TOKEN
+kizuna kumiko --install --as acme --folder ~/projects \
+    --url https://acme.kumiko.ink --env-file ~/.config/kumiko.env \
+    --share --conversations --name "Work computer"
+
+kizuna kumiko --print --folder ~/personal --conversations   # what the first would send
+kizuna kumiko --list --as acme                            # the asks posted to acme
+journalctl --user -u kizuna-kumiko-acme.service
+kizuna kumiko --uninstall --as acme
+```
+
+An agent anywhere else, in `~` or in `/tmp`, is shared with neither.
+
+**`--folder`** takes a folder and everything below it, by whole folders (`~/personalx`
+is not inside `~/personal`), and can be given again. A folder reached through a link is
+the same folder. It works with `--print`, `--check`, `--watch` and `--install`; without
+it a service takes every agent, as before. An agent outside a service's folders is not
+in its picture, its conversation is not sent, it is not told what you write to it, and
+an answer to its ask is left for the service whose folders it is in. Inside a picture,
+an agent outside it is not named either: not as a lead, and not by its title as the
+author of a message (its kizuna id stands there instead).
+
+**An agent's folder is where it works now**, the folder `kizuna peers` shows, which is
+what its repository and branch describe; where it was launched stands in when that is
+not known. So an agent launched in `~/personal` that moves its work to `~/projects`
+moves to the other service with it, and one whose folder is not known at all is in no
+folder.
+
+Give the services folders that do not overlap: an agent in two would be shown in both,
+and told twice.
+
+**`--as <name>`** (lower-case letters, digits and dashes) makes
+`kizuna-kumiko-<name>.service`, with its own `--url`, `--token-env`, `--env-file`,
+`--folder`s and `--name`. `--uninstall`, `--list`, `--check` and `--print` take it too,
+and `--list --as <name>` reads the service's address from its unit. **Without `--as`
+everything is as it was**: the unit is `kizuna-kumiko.service`, and its files are the
+ones below.
+
+**No service reads or moves another's state:**
+
+| What                                  | Unnamed                 | `--as <name>`                  |
+| ------------------------------------- | ----------------------- | ------------------------------ |
+| its place in its Kumiko's answers, and the messages it told about | `kumiko.json`           | `kumiko-<name>.json`           |
+| the asks agents posted                | `kumiko.json`, every Kumiko's | the same file          |
+| the id its Kumiko knows the computer by | `kumiko-computer.json` | `kumiko-computer-<name>.json` |
+| the lock a round holds                | `.kumiko-round.lock`    | `.kumiko-<name>-round.lock`    |
+
+The asks stay in one file because the hook, which runs in every agent, knows nothing of
+services; each one says which Kumiko it went to, and a service is handed only the asks
+posted to its own (`kumikoRoute.claims`), so it never asks one Kumiko about another's.
+Before services, an ask posted to a second Kumiko was looked up on the first, which
+answered that there was no such ask, and it was forgotten.
+
+**Each named service has its own computer id**, because a Kumiko keeps one picture per
+computer: two services sending to the same Kumiko under one id would take turns
+replacing each other's agents. The id outlives `--uninstall`, so a service installed
+again under the same name is the same computer there. Two services on the same Kumiko
+therefore show as two computers; `--name` tells them apart.
+
 ## Who you are
 
 **Your home folder and your login name never leave the machine**, whatever field
@@ -267,5 +350,9 @@ agent's prompt is typed by you, so `--conversations` leaves out the lines kizuna
   Antigravity). The notice waits in its inbox until it looks.
 - **An ask posted without the MCP tool** (`curl`, a script) is recorded by nobody,
   and is only delivered by the naming rule above.
+- **An ask through a server whose address kizuna can't read** (a claude.ai connector,
+  a plugin's server) carries no Kumiko, so only the unnamed service delivers its
+  answer. With only named services, configure the Kumiko MCP server in the profile
+  (`kizuna mcp`) and post through that one.
 - **Only this machine's sessions.** Another computer runs its own service, and an
   answer to its asks passes this one by: they are not in its state file.
