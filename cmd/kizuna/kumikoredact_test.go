@@ -65,6 +65,32 @@ func TestALoginThatNamesNobodyIsLeftInTheProse(t *testing.T) {
 	}
 }
 
+func TestAHomeInsideALinkOrAtTheEndOfASentenceIsRewritten(t *testing.T) {
+	home := "/home/ana.lima"
+	r := redactorFor(home, "ana.lima")
+	for in, want := range map[string]string{
+		"https://x.dev/open?file=%2Fhome%2Fana.lima%2Fprojects%2Fa.go": "https://x.dev/open?file=~%2Fprojects%2Fa.go",
+		"vscode://file%2fhome%2fana.lima%2fa":                          "vscode://file~%2fa",
+		"https://x.dev/%2Fmnt%2Fana%2Fa":                               "https://x.dev/%2Fmnt%2F[user]%2Fa",
+		"file:///home/ana.lima/a.go":                                   "file://~/a.go",
+		"100%25 banana":                                                "100%25 banana",
+	} {
+		if got := r.text(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+	// With a login that names nobody, only the folder can say who it is.
+	for in, want := range map[string]string{
+		"it is in /home/ana.lima. Then":  "it is in ~. Then",
+		"it is in /home/ana.lima.":       "it is in ~.",
+		"/home/ana.lima.old is not hers": "/home/ana.lima.old is not hers",
+	} {
+		if got := redactorFor(home, "root").text(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestAHomeReachedThroughALinkIsRewrittenBothWays(t *testing.T) {
 	real := fakeHome(t)
 	link := filepath.Join(t.TempDir(), "home")

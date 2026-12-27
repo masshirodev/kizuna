@@ -235,6 +235,13 @@ func noteKumikoCall(lockDir string, call hookToolCall, now time.Time) {
 		server := kumikoToolServer(call.ToolName)
 		kumiko := mcpServerKumiko(server, call.Cwd)
 		_ = updateKumikoState(func(state *kumikoState) {
+			// A service forgets its own old asks. One posted to a Kumiko no
+			// service here talks to has only this to forget it.
+			for id, old := range state.Asks {
+				if kumikoExpired(old, now) {
+					delete(state.Asks, id)
+				}
+			}
 			state.Asks[ask.ID] = kumikoAsk{ID: ask.ID, Title: ask.Title, Session: call.SessionID, LockDir: lockDir, Kumiko: kumiko, Server: server, Posted: now}
 		})
 	case "postAgentRequestsByIdAck", "postAgentRequestsByIdWithdraw":

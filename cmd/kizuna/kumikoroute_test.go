@@ -332,6 +332,22 @@ func TestTheHookRecordsWhichKumikoAnAskWentTo(t *testing.T) {
 	}
 }
 
+// An ask posted to a Kumiko no service here talks to is in no service's hands, so
+// the hook is what forgets it.
+func TestAnOldAskNoServiceClaimsIsForgottenByTheNext(t *testing.T) {
+	isolatePeers(t)
+	storeAsk(t, kumikoAsk{ID: "ar_old", Title: "Old?", Kumiko: "https://elsewhere.example", Posted: time.Now().Add(-kumikoAskKeep - time.Hour)})
+	storeAsk(t, kumikoAsk{ID: "ar_recent", Title: "Recent?", Kumiko: "https://elsewhere.example", Posted: time.Now().Add(-time.Hour)})
+	runHook(t.TempDir(), postHookVia(t, "kumiko", t.TempDir(), "ar_new"))
+	asks := kumikoAsks(t)
+	if _, kept := asks["ar_old"]; kept {
+		t.Error("an ask past its 90 days was kept")
+	}
+	if _, kept := asks["ar_recent"]; !kept || asks["ar_new"].ID == "" {
+		t.Errorf("kept %+v", asks)
+	}
+}
+
 func TestNamedServicesAreInstalledSideBySide(t *testing.T) {
 	root := isolatePeers(t)
 	fakeHome(t)

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -76,8 +77,11 @@ func redactorFor(home, login string) redactor {
 		homes[0], homes[1] = homes[1], homes[0]
 	}
 	for _, h := range homes {
-		// Only the whole folder: /home/ana is not inside /home/anabel.
-		r.paths = append(r.paths, redaction{regexp.MustCompile(regexp.QuoteMeta(h) + `([^A-Za-z0-9._-]|$)`), "~${1}"})
+		// Only the whole folder: /home/ana is not inside /home/anabel, nor is
+		// /home/ana.old, but a full stop may end the sentence it is in.
+		r.paths = append(r.paths, redaction{regexp.MustCompile(regexp.QuoteMeta(h) + `([^A-Za-z0-9._-]|\.[^A-Za-z0-9]|\.?$)`), "~${1}"})
+		// The same folder inside a link, where each slash is %2F.
+		r.paths = append(r.paths, redaction{regexp.MustCompile(`(?i)` + regexp.QuoteMeta(url.PathEscape(h)) + `([^A-Za-z0-9._-]|$)`), "~${1}"})
 	}
 	for _, h := range homes {
 		r.paths = append(r.paths, redaction{regexp.MustCompile(regexp.QuoteMeta(claudeProjectKey(h)) + `([^A-Za-z0-9]|$)`), "~${1}"})
@@ -98,7 +102,8 @@ func redactorFor(home, login string) redactor {
 	for _, word := range words {
 		// A word is bounded by anything that is not a letter or a digit, an
 		// underscore included: ana_lima_notes names ana as much as "ana" does.
-		r.names = append(r.names, regexp.MustCompile(`(?i)(^|[^\pL\pN])`+regexp.QuoteMeta(word)+`([^\pL\pN]|$)`))
+		// So is a character a link has escaped, whose code ends in one: %2Fana.
+		r.names = append(r.names, regexp.MustCompile(`(?i)(^|[^\pL\pN]|%[0-9A-F]{2})`+regexp.QuoteMeta(word)+`([^\pL\pN]|$)`))
 	}
 	return r
 }

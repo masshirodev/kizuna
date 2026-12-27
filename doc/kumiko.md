@@ -107,7 +107,8 @@ reached the wait doubles, up to 5 minutes, and the log says so once.
 
 State is `~/.config/kizuna/kumiko.json`, changed only under a lock and written
 atomically; a named service keeps its own part beside it (below). An ask is forgotten once its session is told, once the agent
-acknowledges or withdraws it, or 90 days after it was posted.
+acknowledges or withdraws it, or 90 days after it was posted. One posted to a Kumiko
+that no service here talks to is forgotten after those 90 days by the next ask.
 
 It is a service and not a timer like the [watchdog](watchdog.md), because 15
 seconds is the difference between an answer that restarts the work and one that
@@ -287,6 +288,7 @@ before `--print` writes it, every string in it is rewritten:
 | the home folder, as a whole folder (`$HOME/...`)             | `~/...`  |
 | the same folder reached through a link                       | `~/...`  |
 | the home as Claude Code names a project folder after it, every character that is not a letter or a digit turned into a dash (`-home-first-last-personal`) | `~-personal` |
+| the home folder inside a link, where each slash is `%2F`      | `~%2F...` |
 | the login name standing alone as a word, any case            | `[user]` |
 | each part of a login such as `first.last`, of 3 letters or more, as a word | `[user]` |
 
