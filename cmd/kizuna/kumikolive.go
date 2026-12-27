@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -441,10 +442,18 @@ func printLive(cfg Config, probe kumikoProbe, share kumikoShare, stdout io.Write
 	if share.conversations {
 		printed.Conversations = allTalk(peers)
 	}
-	data, err := json.MarshalIndent(printed, "", "  ")
+	data, err := json.Marshal(printed)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, string(data))
+	// What is printed is what would be sent, so it passes the same rewrite.
+	if data, err = outgoingJSON(data); err != nil {
+		return err
+	}
+	var indented bytes.Buffer
+	if err := json.Indent(&indented, data, "", "  "); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, indented.String())
 	return err
 }

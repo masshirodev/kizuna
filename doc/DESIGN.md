@@ -134,3 +134,9 @@ README's table lists them); this file holds what cuts across them.
   user's mouth: anything not marked is left out instead. Kumiko holds the place it
   has read to and takes only the batch that starts there, so kizuna keeps no state of
   its own that could disagree.
+- **Who the user is never leaves with what is shared** (`doc/kumiko.md`, "Who you
+  are"; Kumiko's c211). The home folder becomes `~` and the login name `[user]` in
+  every string of every body sent to Kumiko and of what `--print` writes, rewritten
+  once at the one place all of them pass (`kumikoClient.call`, and `printLive`'s
+  output) on the JSON itself, keys included. Field by field would have been less
+  code today and a leak the day somebody adds a field.

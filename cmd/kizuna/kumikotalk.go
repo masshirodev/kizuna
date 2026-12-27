@@ -369,8 +369,10 @@ func allTalk(peers []peer) []talkBatch {
 func (s *liveSharer) sendTalk(ctx context.Context, peers []peer) error {
 	titles := agentTitles(peers)
 	left := int64(talkRoundBytes)
+	// Kumiko answers by the session as it was sent (outgoingJSON).
+	sentAs := currentRedactor().text
 	for _, p := range peers {
-		from, wanted := s.talked[p.Session]
+		from, wanted := s.talked[sentAs(p.Session)]
 		if !wanted || p.Session == "" || p.activity.path == "" {
 			continue
 		}
@@ -385,7 +387,7 @@ func (s *liveSharer) sendTalk(ctx context.Context, peers []peer) error {
 			if err != nil {
 				return err
 			}
-			s.talked[p.Session] = at
+			s.talked[sentAs(p.Session)] = at
 			if at == from {
 				break
 			}

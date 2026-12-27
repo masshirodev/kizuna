@@ -97,11 +97,13 @@ func (s *liveSharer) tellWritten(ctx context.Context, peers []peer, stdout io.Wr
 			due[m.Session] = append(due[m.Session], m.ID)
 		}
 	}
+	// Kumiko knows a session by its key as it was sent, home and name rewritten.
+	sentAs := currentRedactor().text
 	for _, p := range peers {
 		// A notice it has not opened yet is not said again.
 		opened := !slices.ContainsFunc(inboxMessages(p.lockDir), func(m message) bool { return m.Kind == messageWritten })
 		var tell []string
-		for _, id := range due[liveKey(p)] {
+		for _, id := range due[sentAs(liveKey(p))] {
 			if told[id].Times == 0 || p.State == "idle" && opened {
 				tell = append(tell, id)
 			}

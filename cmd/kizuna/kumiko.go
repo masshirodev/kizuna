@@ -356,6 +356,13 @@ func (c kumikoClient) get(ctx context.Context, path string, query url.Values, ou
 }
 
 func (c kumikoClient) call(ctx context.Context, method, path string, body []byte, out any) error {
+	if len(body) > 0 {
+		// Every body that leaves goes through here, so nothing can skip this.
+		var err error
+		if body, err = outgoingJSON(body); err != nil {
+			return err
+		}
+	}
 	request, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
 		return err

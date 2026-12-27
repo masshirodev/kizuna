@@ -192,6 +192,37 @@ and 4 MB of conversation.
 
 A Kumiko that does not know conversations is sent none.
 
+## Who you are
+
+**Your home folder and your login name never leave the machine**, whatever field
+they are in (Kumiko's c211). Agents write absolute paths in their prose, and a home
+folder is usually named after its owner, so before anything is sent to Kumiko, and
+before `--print` writes it, every string in it is rewritten:
+
+| What                                                         | Becomes  |
+| ------------------------------------------------------------ | -------- |
+| the home folder, as a whole folder (`$HOME/...`)             | `~/...`  |
+| the same folder reached through a link                       | `~/...`  |
+| the home as Claude Code names a project folder after it, every character that is not a letter or a digit turned into a dash (`-home-first-last-personal`) | `~-personal` |
+| the login name standing alone as a word, any case            | `[user]` |
+| each part of a login such as `first.last`, of 3 letters or more, as a word | `[user]` |
+
+A word ends at anything that is not a letter or a digit, an underscore included, so
+`first_notes` loses its name too, and `firstly` keeps it. `/home/ana` is not inside
+`/home/anabel`. A login that names nobody (`root`, `user`, `runner` and a few more)
+is left in the prose, where rewriting it would only spoil the words, and so is a part
+of two letters, which is in too many words to take out of all of them.
+
+**It is done once, on what is about to leave, not field by field** (`outgoingJSON`
+in `kumikoredact.go`). Every request body passes through `kumikoClient.call`, and the
+rewrite runs there on the JSON, keys included; `--print` runs the same on what it
+writes. So a field somebody adds later is rewritten without anybody remembering to.
+Kumiko knows a session by its key as it was sent, so the messages and the place in a
+conversation it answers with are read back through the same rewrite.
+
+It is no more than that: another person's name, or a Windows folder under another
+name (`/mnt/c/Users/...`), is not known to it.
+
 ## What you write to them
 
 With `--share` on, what you write to a session in Kumiko reaches it. Every look also
