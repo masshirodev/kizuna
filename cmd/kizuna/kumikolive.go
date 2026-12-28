@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -290,6 +291,8 @@ func describeLive(p peer, asks []string) sharedSession {
 
 // liveSharer remembers between two looks what the next one needs.
 type liveSharer struct {
+	// route is which agents are this service's, and where its state is.
+	route    kumikoRoute
 	client   kumikoClient
 	probe    kumikoProbe
 	computer string
@@ -343,11 +346,13 @@ func (s *liveSharer) look(peers []peer, asks map[string]kumikoAsk) sharedCompute
 // then what was said since the last one, and tells the sessions what waits for
 // them there.
 func (s *liveSharer) round(ctx context.Context, cfg Config, stdout io.Writer) error {
-	state, err := readKumikoState()
+	state, err := readRouteState(s.route)
 	if err != nil {
 		return err
 	}
-	peers := s.probe.peers(cfg)
+	// The others are another service's, or nobody's: none of what follows
+	// says a word about them.
+	peers := s.route.scope(s.probe.peers(cfg))
 	if err := s.sendPicture(ctx, s.look(peers, state.Asks)); err != nil {
 		return err
 	}
@@ -384,11 +389,13 @@ func (s *liveSharer) sendPicture(ctx context.Context, computer sharedComputer) e
 }
 
 // kumikoComputer is the id this computer goes by, made the first time. A
-// random one, because a host name changes and two computers can share it.
-func kumikoComputer() (string, error) {
+// random one, because a host name changes and two computers can share it. Each
+// route has its own, because a Kumiko keeps one picture per id, and two
+// services sending to the same one would otherwise replace each other's.
+func kumikoComputer(route kumikoRoute) (string, error) {
 	var id string
 	err := withKumikoLock(kumikoLockFile, true, func(dir string) error {
-		path := filepath.Join(dir, kumikoComputerFile)
+		path := filepath.Join(dir, route.computerFile())
 		var held struct {
 			ID string `json:"id"`
 		}
@@ -410,8 +417,8 @@ func kumikoComputer() (string, error) {
 	return id, err
 }
 
-func newLiveSharer(client kumikoClient, probe kumikoProbe, share kumikoShare) (*liveSharer, error) {
-	computer, err := kumikoComputer()
+func newLiveSharer(route kumikoRoute, client kumikoClient, probe kumikoProbe, share kumikoShare) (*liveSharer, error) {
+	computer, err := kumikoComputer(route)
 	if err != nil {
 		return nil, err
 	}
@@ -419,13 +426,13 @@ func newLiveSharer(client kumikoClient, probe kumikoProbe, share kumikoShare) (*
 	if err != nil {
 		return nil, err
 	}
-	return &liveSharer{client: client, probe: probe, computer: computer, name: name, conversations: share.conversations}, nil
+	return &liveSharer{route: route, client: client, probe: probe, computer: computer, name: name, conversations: share.conversations}, nil
 }
 
 // printLive writes the picture instead of sending it, so somebody can read
 // exactly what leaves the machine before turning it on.
-func printLive(cfg Config, probe kumikoProbe, share kumikoShare, stdout io.Writer) error {
-	state, err := readKumikoState()
+func printLive(cfg Config, route kumikoRoute, probe kumikoProbe, share kumikoShare, stdout io.Writer) error {
+	state, err := readRouteState(route)
 	if err != nil {
 		return err
 	}
@@ -433,7 +440,7 @@ func printLive(cfg Config, probe kumikoProbe, share kumikoShare, stdout io.Write
 	if err != nil {
 		return err
 	}
-	peers := probe.peers(cfg)
+	peers := route.scope(probe.peers(cfg))
 	printed := struct {
 		sharedComputer
 		Conversations []talkBatch `json:"conversations,omitempty"`
@@ -441,10 +448,18 @@ func printLive(cfg Config, probe kumikoProbe, share kumikoShare, stdout io.Write
 	if share.conversations {
 		printed.Conversations = allTalk(peers)
 	}
-	data, err := json.MarshalIndent(printed, "", "  ")
+	data, err := json.Marshal(printed)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, string(data))
+	// What is printed is what would be sent, so it passes the same rewrite.
+	if data, err = outgoingJSON(data); err != nil {
+		return err
+	}
+	var indented bytes.Buffer
+	if err := json.Indent(&indented, data, "", "  "); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, indented.String())
 	return err
 }

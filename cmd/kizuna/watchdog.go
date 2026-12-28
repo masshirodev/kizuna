@@ -676,6 +676,29 @@ func takeValueFlag(args []string, name string) ([]string, string, bool, error) {
 	return rest, value, found, nil
 }
 
+// takeValueFlags is takeValueFlag for a flag that may be given several times,
+// in the order given.
+func takeValueFlags(args []string, name string) ([]string, []string, error) {
+	var values []string
+	rest := make([]string, 0, len(args))
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		switch {
+		case arg == name:
+			if index+1 >= len(args) {
+				return nil, nil, fmt.Errorf("%s needs a value", name)
+			}
+			values = append(values, args[index+1])
+			index++
+		case strings.HasPrefix(arg, name+"="):
+			values = append(values, strings.TrimPrefix(arg, name+"="))
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	return rest, values, nil
+}
+
 func watchdogCommand(cfg Config, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(watchdogUsage)

@@ -89,7 +89,9 @@ profile's stored defaults. See [doc/running.md](doc/running.md#run).
   [Kumiko](https://kumiko.ink) and stops; you answer on your phone;
   `kizuna kumiko` tells the session that asked. With `--share` it also shows
   Kumiko what each agent is doing and brings the agents what you write to them
-  there, and with `--conversations` it shows what you and they write. Optional.
+  there, and with `--conversations` it shows what you and they write. One
+  service per Kumiko, each for the agents in its own folders (`--as`,
+  `--folder`), and your home folder and name never leave. Optional.
   See [doc/kumiko.md](doc/kumiko.md).
 - **Queues.** `kizuna queue run heavy --slots 2 -- yarn run check` waits for a
   slot before it runs, and `kizuna queue push origin main` pushes through the

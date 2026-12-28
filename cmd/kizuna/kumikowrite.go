@@ -78,7 +78,7 @@ func (s *liveSharer) tellWritten(ctx context.Context, peers []peer, stdout io.Wr
 	if err != nil {
 		return err
 	}
-	state, err := readKumikoState()
+	state, err := readRouteState(s.route)
 	if err != nil {
 		return err
 	}
@@ -97,11 +97,13 @@ func (s *liveSharer) tellWritten(ctx context.Context, peers []peer, stdout io.Wr
 			due[m.Session] = append(due[m.Session], m.ID)
 		}
 	}
+	// Kumiko knows a session by its key as it was sent, home and name rewritten.
+	sentAs := currentRedactor().text
 	for _, p := range peers {
 		// A notice it has not opened yet is not said again.
 		opened := !slices.ContainsFunc(inboxMessages(p.lockDir), func(m message) bool { return m.Kind == messageWritten })
 		var tell []string
-		for _, id := range due[liveKey(p)] {
+		for _, id := range due[sentAs(liveKey(p))] {
 			if told[id].Times == 0 || p.State == "idle" && opened {
 				tell = append(tell, id)
 			}
@@ -121,7 +123,7 @@ func (s *liveSharer) tellWritten(ctx context.Context, peers []peer, stdout io.Wr
 	}
 	// Told, then written down: a round that dies in between tells it twice, and
 	// reading a message twice gives the same words.
-	return updateKumikoState(func(current *kumikoState) { current.Told = told })
+	return updateRouteState(s.route, func(current *kumikoState) { current.Told = told })
 }
 
 func writtenNotice(ids []string) string {

@@ -46,6 +46,9 @@ func isolatePeers(t *testing.T) string {
 	t.Setenv(instanceDirEnv, "")
 	t.Setenv(configHomeEnv, "")
 	t.Setenv(profileNameEnv, "")
+	// The Kumiko hook reads Claude Code's config to learn where an ask went;
+	// never the real one.
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "claude-config"))
 	return root
 }
 

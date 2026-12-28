@@ -58,7 +58,7 @@ func (k *takesPictures) sharer(t *testing.T, peers *[]peer, now *time.Time) *liv
 		t.Fatal(err)
 	}
 	probe := kumikoProbe{peers: func(Config) []peer { return *peers }, now: func() time.Time { return *now }}
-	sharer, err := newLiveSharer(client, probe, kumikoShare{agents: true, name: "workstation"})
+	sharer, err := newLiveSharer(kumikoRoute{base: client.base}, client, probe, kumikoShare{agents: true, name: "workstation"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestThePictureIsSentWhenItChangesAndOnceAMinute(t *testing.T) {
 		t.Fatalf("sent to %q", kumiko.paths[0])
 	}
 	// The same computer after a restart of the service.
-	if again, err := kumikoComputer(); err != nil || again != sharer.computer {
+	if again, err := kumikoComputer(kumikoRoute{}); err != nil || again != sharer.computer {
 		t.Fatalf("the computer became %q (%v)", again, err)
 	}
 }
